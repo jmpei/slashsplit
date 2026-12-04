@@ -45,6 +45,8 @@ Names only; values never go in the repo. All but the Vercel-only and CI-only row
 | `E2E_BASE_URL` | `.env` (empty for localhost) | GitHub Actions, when E2E targets a preview | not set | not set |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | `.env` | GitHub Actions secret | not set (Vercel holds the bypass) | not set |
 | `VERCEL_TOKEN` (CI-only) | not set | GitHub Actions secret: Vercel access token that `e2e-preview.yml` uses to find the PR's preview deployment | not set | not set |
+| `NEON_API_KEY` (CI-only) | not set | GitHub Actions secret: Neon API key scoped to the preview Neon project, used by `neon-preview-cleanup.yml` | not set | not set |
+| `NEON_PROJECT_ID` (CI-only) | not set | GitHub Actions variable: the preview Neon project ID (not a secret) | not set | not set |
 | `DATABASE_URL_UNPOOLED` (Vercel-only) | not set | not set | Neon integration | not set |
 | `PRODUCTION_DB_HOST` (Vercel-only) | not set | not set | Vercel env: production Neon endpoint host (not a secret) | not set |
 | `VERCEL_ENV`, `VERCEL_URL` (Vercel system) | not set | not set | Vercel | Vercel |
