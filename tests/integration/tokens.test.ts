@@ -226,6 +226,12 @@ describe("signed-out callers", () => {
   });
 });
 
+// The precondition behind these tests: routes that trust the cookie cache still accept the stale
+// cookie. If this ever fails, the cache is off and the 401s below no longer prove anything.
+async function expectCacheStillAccepts(caller: Caller) {
+  expect((await listHouseholds(request("/api/v1/households", caller))).status).toBe(200);
+}
+
 describe("token management after sign-out", () => {
   // Sign-out deletes the Session row, but the signed cookie cache stays valid for up to 5 minutes.
   // Token management must check the database, or a stale cookie mints a token that never expires.
@@ -237,6 +243,7 @@ describe("token management after sign-out", () => {
   test("a signed-out cookie cannot create a token, and none is stored", async () => {
     const caller = await signUp("Cy");
     await signOut(caller);
+    await expectCacheStillAccepts(caller);
     const { res } = await create(caller, "After sign-out");
     expect(res.status).toBe(401);
     expect(await prisma.apiToken.count({ where: { userId: caller.userId } })).toBe(0);
@@ -259,5 +266,30 @@ describe("token management after sign-out", () => {
     );
     expect(res.status).toBe(401);
     expect((await listHouseholds(request("/api/v1/households", bearer(created.token)))).status).toBe(200);
+  });
+});
+
+describe("token management after the session ends without sign-out", () => {
+  async function expectCannotCreate(caller: Caller) {
+    const { res } = await create(caller, "After the session ended");
+    expect(res.status).toBe(401);
+    expect(await prisma.apiToken.count({ where: { userId: caller.userId } })).toBe(0);
+  }
+
+  test("a cookie whose Session row was deleted (revoked) cannot create a token", async () => {
+    const caller = await signUp("Flo");
+    await prisma.session.deleteMany({ where: { userId: caller.userId } });
+    await expectCacheStillAccepts(caller);
+    await expectCannotCreate(caller);
+  });
+
+  test("a cookie whose session has expired cannot create a token", async () => {
+    const caller = await signUp("Gil");
+    await prisma.session.updateMany({
+      where: { userId: caller.userId },
+      data: { expiresAt: new Date(Date.now() - 60_000) },
+    });
+    await expectCacheStillAccepts(caller);
+    await expectCannotCreate(caller);
   });
 });
