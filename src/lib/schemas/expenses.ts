@@ -18,6 +18,19 @@ export function isCalendarDay(value: string): boolean {
   );
 }
 
+// Product limits. Cents live in Postgres int4 columns (max 2,147,483,647), and the split math multiplies
+// total × weight (allocateByWeight) and tax × item price (allocateTax). With these caps every product
+// stays at or below 10^14, well under 2^53, so the math is exact; the cap must stay below about 9.4e7.
+export const MAX_CENTS = 10_000_000; // $100,000.00
+export const MAX_WEIGHT = 10_000; // enough for basis points
+
+const TOO_LARGE = "Each amount can be at most $100,000.00.";
+
+// Whole cents within ±MAX_CENTS; callers narrow the sign further.
+export function boundedCents(intMessage?: string) {
+  return z.number().int(intMessage).min(-MAX_CENTS, TOO_LARGE).max(MAX_CENTS, TOO_LARGE);
+}
+
 const calendarDay = z
   .string()
   .trim()
@@ -26,7 +39,7 @@ const calendarDay = z
 
 export const expenseItemSchema = z.object({
   name: z.string().trim().min(1, "Give every item a name.").max(100),
-  priceCents: z.number().int("Item prices must be whole cents."),
+  priceCents: boundedCents("Item prices must be whole cents."),
   taxCodes: z.array(z.string().trim().min(1)).default([]),
   participantIds: z
     .array(z.string().trim().min(1))
@@ -36,12 +49,16 @@ export const expenseItemSchema = z.object({
 
 export const expenseTaxSchema = z.object({
   code: z.string().trim().min(1, "Give every tax a code.").max(20),
-  amountCents: z.number().int("Tax amounts must be whole cents.").min(0, "Tax cannot be negative."),
+  amountCents: boundedCents("Tax amounts must be whole cents.").min(0, "Tax cannot be negative."),
 });
 
 export const expenseWeightSchema = z.object({
   userId: z.string().trim().min(1),
-  weight: z.number().int().positive("Weights must be positive whole numbers."),
+  weight: z
+    .number()
+    .int()
+    .positive("Weights must be positive whole numbers.")
+    .max(MAX_WEIGHT, "Weights can be at most 10,000."),
 });
 
 export const expenseBody = z.object({
@@ -53,7 +70,7 @@ export const expenseBody = z.object({
     .max(100, "Keep the merchant name under 100 characters."),
   date: calendarDay,
   splitMode: z.enum(["ITEMIZED", "EQUAL", "RATIO"]).default("ITEMIZED"),
-  totalCents: z.number().int("Total must be whole cents.").min(0, "Total cannot be negative."),
+  totalCents: boundedCents("Total must be whole cents.").min(0, "Total cannot be negative."),
   items: z.array(expenseItemSchema).default([]),
   taxes: z.array(expenseTaxSchema).default([]),
   weights: z
