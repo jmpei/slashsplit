@@ -1,0 +1,66 @@
+# Design decisions
+
+Why SlashSplit is built the way it is, and what each choice costs. One entry per decision: the choice, the reason, the trade-off, and where it lives in the code.
+
+## 1. Money is integer cents, split by largest remainder
+
+- **Choice:** every amount is an integer number of cents. A total is split by giving each share its floor, then handing the leftover cents one at a time to the largest remainders; a tie goes to the member who joined first.
+- **Why:** float sums drift (0.1 + 0.2 ≠ 0.3), and a split has to add back to the receipt total to the cent. Every split function asserts that it does.
+- **Trade-off:** one member can pay a cent more than another on the same bill. The extra cent always goes to the same person on a tie, which is deterministic but not "fair" over many bills.
+- **Code:** `src/lib/split/allocate.ts` (`allocateByWeight`, `assertSumsTo`); member order from `listMembers` (joinedAt, then userId).
+
+## 2. Tax follows the items that carry it
+
+- **Choice:** each tax line (GST, PST) is split across the items tagged with it, in proportion to their price, with the same largest-remainder rounding.
+- **Why:** on a real receipt only some lines are taxed; splitting tax evenly would charge the person who bought only milk for someone else's chips.
+- **Trade-off:** the receipt must say which lines are taxed. Negative lines (discounts) carry no tax.
+- **Code:** `allocateTax` in `src/lib/split/allocate.ts`; PLAN §5.2.
+
+## 3. The AI's receipt reading is untrusted: it becomes a draft
+
+- **Choice:** Gemini's reply must pass a zod schema and is saved as a `DRAFT`. A draft counts toward nobody's balance until a roommate confirms it, and confirm is refused unless items plus taxes equal the total.
+- **Why:** an LLM can misread a price or invent a line. A human review step plus an arithmetic check catches it before money moves.
+- **Trade-off:** one extra click per scanned receipt, and a draft that doesn't add up must be fixed by hand.
+- **Code:** `src/server/receipts.ts`, `confirmExpense` in `src/server/expenses.ts`.
+
+## 4. Receipt scans are capped per user per day
+
+- **Choice:** each user gets `RECEIPT_SCAN_DAILY_LIMIT` scans per UTC day (default 20); past that the route returns 429 with `Retry-After`. The count is one row per user and day, bumped by a single `INSERT … ON CONFLICT DO UPDATE … WHERE count < limit`.
+- **Why:** each scan is a paid Gemini call, and without a cap any signed-in user could spend the whole API budget. One SQL statement keeps concurrent scans from slipping past the limit.
+- **Trade-off:** the window is the UTC day, so it resets in the afternoon in Vancouver, not at local midnight. A refused upload (wrong type, too large) doesn't count; a scan Gemini fails on does, because it still cost a call.
+- **Code:** `src/server/receipt-quota.ts`, `src/lib/receipt/quota.ts`, the scan route.
+
+## 5. Photos are compressed in the browser
+
+- **Choice:** a photo over the upload budget is shrunk and re-encoded as JPEG in the browser before upload.
+- **Why:** Vercel rejects request bodies above about 4.5 MB before the route runs, and phone photos are often larger.
+- **Trade-off:** compression costs a moment on the phone; text stays legible at a 1280 px long edge.
+- **Code:** `src/lib/receipt/compress.ts`.
+
+## 6. Sign-in is Google; API tokens are stored only as hashes
+
+- **Choice:** users sign in with Google through Better Auth; the session is a signed JWT cookie backed by a `Session` row. Scripts use a personal Bearer token, of which only the SHA-256 hash is stored.
+- **Why:** no passwords to store. A leaked database row doesn't reveal a usable token.
+- **Trade-off:** a lost token can't be shown again; the user creates a new one.
+- **Code:** `src/server/auth.ts`, `src/server/tokens.ts`.
+
+## 7. Real-time runs on polling in production
+
+- **Choice:** the household page polls `/version` every 2 s; Pusher push is wired but optional, and production runs without it.
+- **Why:** no extra service or account to run for a household-sized app; a version number makes each poll cheap.
+- **Trade-off:** up to 2 s of delay, and a request every 2 s per open page.
+- **Code:** `src/server/realtime.ts`, the household page.
+
+## 8. Every pull request is tested on its own preview
+
+- **Choice:** each PR gets a Vercel preview on its own Neon database branch, and Playwright runs against that preview in CI. Rate limiting is off only where the test login is on.
+- **Why:** some failures only show on a real deployment. The sign-in rate limit failed 19 of 34 end-to-end tests on previews, which local runs never showed.
+- **Trade-off:** a slower PR loop, and the free Neon plan caps preview branches, so a cleanup job deletes stale ones.
+- **Code:** `.github/workflows/e2e-preview.yml`, `neon-preview-cleanup.yml`, `scripts/vercel-build.mjs`.
+
+## 9. Settling up is greedy
+
+- **Choice:** the member who owes the most pays the member owed the most, repeated until everyone is even.
+- **Why:** simple, and n members need at most n − 1 transfers.
+- **Trade-off:** it is not guaranteed to find the fewest transfers; that problem is NP-hard in general.
+- **Code:** `planSettlement` in `src/lib/split/balances.ts`.

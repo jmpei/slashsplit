@@ -31,6 +31,7 @@ model User {
   sentSettlements     Settlement[] @relation("SettlementFrom")
   receivedSettlements Settlement[] @relation("SettlementTo")
   apiTokens           ApiToken[]
+  receiptScanUsage    ReceiptScanUsage[]
 }
 
 model Session {
@@ -222,4 +223,15 @@ model ApiToken {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// Receipt scans one user started on one UTC day (`day` = YYYY-MM-DD). Each scan is a paid Gemini
+// call, so the scan route refuses a user past RECEIPT_SCAN_DAILY_LIMIT for the day.
+model ReceiptScanUsage {
+  userId String
+  day    String
+  count  Int
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
 }
