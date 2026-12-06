@@ -1,8 +1,11 @@
-# Deletes Neon preview branches whose pull request is no longer open. The Vercel Neon integration
-# creates one `preview/<git-branch>` branch per PR preview, and the Neon free plan caps a project
-# at 10 branches; once full, new previews fail with "Resource provisioning failed".
-# It sweeps rather than deleting one branch per event: when Dependabot closes its own PR the run
-# gets no Actions secrets, so the weekly run removes whatever a close event left behind.
+# Deletes Neon preview branches whose pull request is done. The Vercel Neon integration creates one
+# `preview/<git-branch>` branch per PR preview, and the Neon free plan caps a project at 10
+# branches; once full, new previews fail with "Resource provisioning failed".
+# A merged PR deletes only its own branch. A PR closed without merging deletes nothing: it may be
+# reopened, or replaced by a new PR from the same branch, and that PR reuses the same preview
+# deployment (same commit, no rebuild), which breaks if its database branch is gone.
+# The weekly and manual runs sweep every preview branch without an open PR, which also removes
+# what unmerged closes and Dependabot closes (no Actions secrets) leave behind.
 name: Neon preview cleanup
 
 on:
@@ -23,24 +26,33 @@ concurrency:
 jobs:
   cleanup:
     name: Delete stale Neon preview branches
-    if: ${{ github.actor != 'dependabot[bot]' }}
+    if: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.merged) }}
     runs-on: ubuntu-latest
     env:
       NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
       NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
       GH_TOKEN: ${{ github.token }}
+      MERGED_HEAD_REF: ${{ github.event.pull_request.head.ref }}
     steps:
-      - name: Delete preview branches without an open PR
+      - name: Delete the merged PR's preview branch, or sweep preview branches without an open PR
         run: |
           set -euo pipefail
           neon() { npx --yes neonctl@9.12.4 "$@" --project-id "$NEON_PROJECT_ID" --api-key "$NEON_API_KEY"; }
 
-          open_refs=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --limit 200 --json headRefName --jq '.[].headRefName')
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            keep_refs=""
+          else
+            keep_refs=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --limit 200 --json headRefName --jq '.[].headRefName')
+          fi
 
           neon branches list --output json \
             | jq -r '.[] | select(.name | startswith("preview/")) | "\(.id) \(.name)"' \
             | while read -r id name; do
-                if grep -qxF "${name#preview/}" <<< "$open_refs"; then
+                ref=${name#preview/}
+                if [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$ref" != "$MERGED_HEAD_REF" ]; then
+                  continue
+                fi
+                if grep -qxF "$ref" <<< "$keep_refs"; then
                   echo "keep   $name"
                 else
                   neon branches delete "$id" > /dev/null
