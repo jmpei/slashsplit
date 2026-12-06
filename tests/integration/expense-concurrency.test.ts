@@ -54,8 +54,12 @@ async function statusOf(response: Promise<Response>): Promise<number> {
   }
 }
 
+type HeldLock = { release: () => Promise<void> };
+// The lock a test still holds; afterEach releases it, so a failed assertion cannot keep it.
+let heldLock: HeldLock | null = null;
+
 // Holds the household row FOR UPDATE in its own transaction until release() is called.
-async function holdHouseholdLock(householdId: string): Promise<{ release: () => Promise<void> }> {
+async function holdHouseholdLock(householdId: string): Promise<HeldLock> {
   let open!: () => void;
   const gate = new Promise<void>((resolve) => (open = resolve));
   let locked!: () => void;
@@ -69,12 +73,14 @@ async function holdHouseholdLock(householdId: string): Promise<{ release: () => 
     { timeout: 15000 },
   );
   await Promise.race([held, transaction]);
-  return {
+  heldLock = {
     release: async () => {
+      heldLock = null;
       open();
       await transaction;
     },
   };
+  return heldLock;
 }
 
 // Resolves once n backends in this database are waiting on a lock.
@@ -133,8 +139,9 @@ beforeAll(async () => {
   }
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
+  await heldLock?.release();
 });
 
 afterAll(async () => {
