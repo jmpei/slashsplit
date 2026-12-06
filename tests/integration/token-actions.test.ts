@@ -1,10 +1,12 @@
-// The API tokens page's server actions (#13) against real Postgres: like the /api/v1/tokens routes,
-// they check the Session row, so a cookie kept after sign-out redirects to sign-in.
+// The API tokens page (#13) and its server actions against real Postgres: like the /api/v1/tokens
+// routes, they check the Session row, so a cookie kept after sign-out redirects to sign-in.
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { prisma } from "@/server/db";
 import { auth } from "@/server/auth";
 import { createTokenAction, revokeTokenAction } from "@/app/settings/tokens/actions";
 import { GET as listHouseholds } from "@/app/api/v1/households/route";
+import TokensPage from "@/app/settings/tokens/page";
 
 let requestCookie = "";
 
@@ -50,6 +52,29 @@ function form(name: string): FormData {
 const bearerList = (token: string) =>
   listHouseholds(new Request("http://localhost:3100/api/v1/households", { headers: { authorization: `Bearer ${token}` } }));
 
+// The page renders its token list in an async server component under <Suspense>. Vitest can't
+// render server components, and a page file may only export the page, so the test finds that
+// component in the page's element tree and calls it the way React would.
+function findAsyncComponent(node: ReactNode): ReactElement | null {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findAsyncComponent(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement(node)) return null;
+  if (typeof node.type === "function" && node.type.constructor.name === "AsyncFunction") return node;
+  return findAsyncComponent((node.props as { children?: ReactNode }).children);
+}
+
+async function renderTokenList(): Promise<unknown> {
+  const content = findAsyncComponent(TokensPage());
+  if (!content) throw new Error("No async server component found in the tokens page.");
+  const component = content.type as (props: unknown) => Promise<unknown>;
+  return component(content.props);
+}
+
 beforeEach(() => {
   requestCookie = "";
 });
@@ -88,5 +113,22 @@ describe("token server actions", () => {
     await signOut(user);
     await expect(revokeTokenAction(row.id)).rejects.toThrow("NEXT_REDIRECT:/sign-in");
     expect((await bearerList(created.token!)).status).toBe(200);
+  });
+});
+
+describe("API tokens page", () => {
+  test("a live cookie lists the user's tokens", async () => {
+    const user = await signUp("Ivy");
+    requestCookie = user.cookie;
+    await createTokenAction({ error: "" }, form("Listed on the page"));
+    expect(JSON.stringify(await renderTokenList())).toContain("Listed on the page");
+  });
+
+  test("a signed-out cookie redirects to sign-in instead of listing tokens", async () => {
+    const user = await signUp("Jo");
+    requestCookie = user.cookie;
+    await createTokenAction({ error: "" }, form("Hidden after sign-out"));
+    await signOut(user);
+    await expect(renderTokenList()).rejects.toThrow("NEXT_REDIRECT:/sign-in");
   });
 });
