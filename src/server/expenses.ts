@@ -255,6 +255,19 @@ export async function updateExpense(
   const shares = computeSharesForInput(memberIds, input);
 
   const updated = await prisma.$transaction(async (tx) => {
+    // Updating the expense row first locks it, so a concurrent edit waits here until this one
+    // commits and its deletes then see this edit's rows. An expense deleted meanwhile matches nothing.
+    const locked = await tx.expense.updateMany({
+      where: { id: expenseId, householdId, status: "CONFIRMED" },
+      data: {
+        payerId: input.payerId,
+        merchant: input.merchant,
+        date: input.date,
+        totalCents: input.totalCents,
+        splitMode: input.splitMode,
+      },
+    });
+    if (locked.count === 0) throw new NotFoundError("Expense not found.");
     await tx.expenseItem.deleteMany({ where: { expenseId } });
     await tx.expenseTax.deleteMany({ where: { expenseId } });
     await tx.expenseWeight.deleteMany({ where: { expenseId } });
@@ -264,11 +277,6 @@ export async function updateExpense(
     return tx.expense.update({
       where: { id: expenseId },
       data: {
-        payerId: input.payerId,
-        merchant: input.merchant,
-        date: input.date,
-        totalCents: input.totalCents,
-        splitMode: input.splitMode,
         items: {
           create: input.items.map((item, idx) => ({
             name: item.name,

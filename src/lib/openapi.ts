@@ -336,7 +336,7 @@ export function buildOpenApiSpec() {
         patch: {
           summary: "Update an expense and recompute member shares",
           description:
-            "Confirmed expenses only. A DRAFT answers 409 and is left unchanged: send its edits with POST /api/v1/households/{id}/expenses/{eid}/confirm.",
+            "Confirmed expenses only. A DRAFT answers 409 and is left unchanged: send its edits with POST /api/v1/households/{id}/expenses/{eid}/confirm. Concurrent edits apply in turn; the last to commit wins. An expense deleted meanwhile answers 404.",
           parameters: [idParam, eidParam],
           requestBody: {
             required: true,
