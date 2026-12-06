@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { auth } from "@/server/auth";
+import { databaseSessionUserId } from "@/server/api";
 import { listTokens } from "@/server/tokens";
 import { card } from "../../ui";
 import { CreateTokenForm, RevokeTokenButton } from "./token-forms";
@@ -12,9 +12,9 @@ import { CreateTokenForm, RevokeTokenButton } from "./token-forms";
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 async function TokensContent() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in");
-  const tokens = await listTokens(session.user.id);
+  const userId = await databaseSessionUserId(await headers());
+  if (!userId) redirect("/sign-in");
+  const tokens = await listTokens(userId);
   return (
     <>
       <section className={card}>
