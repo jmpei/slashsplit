@@ -438,6 +438,10 @@ export function buildOpenApiSpec() {
               description: "Request body too large: refused before it is read (Content-Length) or as soon as it passes the limit.",
               content: { "application/json": { schema: jsonSchema(errorSchema) } },
             },
+            "429": {
+              description: "The caller has used today's receipt scans (RECEIPT_SCAN_DAILY_LIMIT, default 20 per UTC day). `Retry-After` gives the seconds until the next UTC day; a rejected upload does not count.",
+              content: { "application/json": { schema: jsonSchema(errorSchema) } },
+            },
             ...authErrors,
           },
         },

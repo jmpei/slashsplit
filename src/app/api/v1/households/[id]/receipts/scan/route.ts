@@ -10,7 +10,9 @@ import {
   scanReceiptJsonBody,
   sniffImageType,
 } from "@/lib/schemas/receipts";
+import { scanDailyLimit, secondsUntilNextUtcDay } from "@/lib/receipt/quota";
 import { authorizeMember, badRequest, parseBody } from "@/server/api";
+import { consumeScanQuota } from "@/server/receipt-quota";
 import { scanReceiptToDraft } from "@/server/receipts";
 
 const TOO_LARGE = "The image must be 10 MB or smaller.";
@@ -75,6 +77,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (caller instanceof Response) return caller;
   const image = await readImage(request);
   if (image instanceof Response) return image;
+  // Checked after the upload is validated (a rejected file costs nothing) and before Gemini is called.
+  const limit = scanDailyLimit(process.env);
+  if (!(await consumeScanQuota(caller.userId, limit))) {
+    return Response.json(
+      { error: `You’ve reached today’s limit of ${limit} receipt scans. Add the expense by hand, or scan again tomorrow.` },
+      { status: 429, headers: { "Retry-After": String(secondsUntilNextUtcDay(new Date())) } },
+    );
+  }
   const draft = await scanReceiptToDraft(id, caller.userId, image, selectExtractor(process.env));
   return Response.json(draft, { status: 201 });
 }
