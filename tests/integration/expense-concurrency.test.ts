@@ -181,6 +181,25 @@ describe("concurrent writes to one expense", () => {
     expect(await storedShares(eid)).toEqual([]);
   });
 
+  test("a DELETE that loses to a PATCH gets 204", async () => {
+    const eid = await newEqualExpense();
+    const lock = await holdHouseholdLock(houseId);
+    const patched = statusOf(patchAllToOne(eid, bo));
+    await waitForLockWaiters(1);
+    const deleted = statusOf(
+      deleteExpense(
+        request(`/api/v1/households/${houseId}/expenses/${eid}`, ada, "DELETE"),
+        expenseParams(houseId, eid),
+      ),
+    );
+    await waitForLockWaiters(2);
+    await lock.release();
+
+    expect([await patched, await deleted]).toEqual([200, 204]);
+    expect(await storedShares(eid)).toEqual([]);
+    expect(await prisma.expense.findUnique({ where: { id: eid } })).toBeNull();
+  });
+
   test("twenty unsynchronised PATCH pairs never corrupt shares", async () => {
     const statuses: number[] = [];
     const sums: number[] = [];
