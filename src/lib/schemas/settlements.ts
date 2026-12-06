@@ -5,7 +5,7 @@ import { boundedCents, formatCents } from "@/lib/schemas/expenses";
 export const recordSettlementBody = z.object({
   fromUserId: z.string().trim().min(1, "Choose who paid."),
   toUserId: z.string().trim().min(1, "Choose who received the payment."),
-  amountCents: boundedCents("Amount must be whole cents.").positive("Amount must be positive."),
+  amountCents: boundedCents(1, "Amount must be positive.", "Amount must be whole cents."),
 });
 
 export type RecordSettlementInput = z.infer<typeof recordSettlementBody>;

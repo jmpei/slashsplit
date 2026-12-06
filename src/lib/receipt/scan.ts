@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { boundedCents, isCalendarDay } from "@/lib/schemas/expenses";
+import { boundedCents, DISCOUNT_TOO_LARGE, isCalendarDay, MAX_CENTS } from "@/lib/schemas/expenses";
 
 // Item prices may be negative (discount lines, PLAN §5.5); taxes and the total may not. Every amount
 // is bounded like user input, so an out-of-range reply fails here and becomes an empty draft.
@@ -13,12 +13,12 @@ export const receiptExtractionSchema = z.object({
   items: z.array(
     z.object({
       name: z.string(),
-      priceCents: boundedCents(),
+      priceCents: boundedCents(-MAX_CENTS, DISCOUNT_TOO_LARGE),
       taxes: z.array(z.string()),
     }),
   ),
-  taxes: z.array(z.object({ code: z.string(), amountCents: boundedCents().min(0) })),
-  totalCents: boundedCents().min(0),
+  taxes: z.array(z.object({ code: z.string(), amountCents: boundedCents(0, "Tax cannot be negative.") })),
+  totalCents: boundedCents(0, "Total cannot be negative."),
 });
 
 export type ReceiptExtraction = z.infer<typeof receiptExtractionSchema>;

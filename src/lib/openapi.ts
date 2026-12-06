@@ -1,7 +1,7 @@
 // OpenAPI 3.1 specification builder (#8): converts our zod request and response schemas via Zod 4's
 // built-in z.toJSONSchema() so route validation and API documentation never drift.
 import { z } from "zod";
-import { draftEditsBody, expenseBody } from "@/lib/schemas/expenses";
+import { draftEditsBody, expenseBody, MAX_CENTS } from "@/lib/schemas/expenses";
 import { createHouseholdBody, joinHouseholdBody } from "@/lib/schemas/households";
 import { recordSettlementBody } from "@/lib/schemas/settlements";
 import { createTokenBody } from "@/lib/schemas/tokens";
@@ -30,7 +30,7 @@ const memberSchema = z.object({
 });
 const shareSchema = z.object({
   userId: z.string(),
-  amountCents: z.number().int(),
+  amountCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS),
 });
 const expenseRecordSchema = expenseBody.extend({
   id: z.string(),
