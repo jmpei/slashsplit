@@ -167,6 +167,24 @@ describe("balances, settlement plan, and marking a transfer paid", () => {
     expect(self.status).toBe(400);
   });
 
+  test("rejects a settlement past $100,000.00 and leaves balances unchanged", async () => {
+    const before = await (await getBalances(request(`/api/v1/households/${houseId}/balances`, ada), params(houseId))).json();
+    for (const amountCents of [10_000_001, 2147483648]) {
+      // Next serves an uncaught error as 500; calling the handler directly surfaces it as a rejection.
+      const res = await recordSettlement(
+        request(`/api/v1/households/${houseId}/settlements`, bo, {
+          fromUserId: bo.userId,
+          toUserId: ada.userId,
+          amountCents,
+        }),
+        params(houseId),
+      ).catch(() => new Response(null, { status: 500 }));
+      expect(res.status).toBe(400);
+    }
+    const after = await (await getBalances(request(`/api/v1/households/${houseId}/balances`, ada), params(houseId))).json();
+    expect(after).toEqual(before);
+  });
+
   test("non-members get 403 and signed-out callers get 401", async () => {
     expect(
       (await getBalances(request(`/api/v1/households/${houseId}/balances`, eve), params(houseId))).status,

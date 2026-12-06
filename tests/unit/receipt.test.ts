@@ -54,6 +54,14 @@ describe("receiptExtractionSchema", () => {
     const items = [...costco.items, { name: "Coupon", priceCents: -100, taxes: [] }];
     expect(receiptExtractionSchema.safeParse({ ...costco, items, totalCents: 1023 }).success).toBe(true);
   });
+
+  test("rejects amounts past $100,000.00 and accepts a discount at the limit", () => {
+    expect(receiptExtractionSchema.safeParse({ ...costco, totalCents: 3e9 }).success).toBe(false);
+    const tooBig = [...costco.items, { name: "Coupon", priceCents: -10_000_001, taxes: [] }];
+    expect(receiptExtractionSchema.safeParse({ ...costco, items: tooBig }).success).toBe(false);
+    const atLimit = [...costco.items, { name: "Coupon", priceCents: -10_000_000, taxes: [] }];
+    expect(receiptExtractionSchema.safeParse({ ...costco, items: atLimit }).success).toBe(true);
+  });
 });
 
 describe("selectExtractor", () => {

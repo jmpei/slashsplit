@@ -54,6 +54,20 @@ describe("/api/openapi.json", () => {
     });
   });
 
+  test("documents the product limits on amounts and weights", async () => {
+    const doc = await (await getOpenApi()).json();
+    const expense =
+      doc.paths?.["/api/v1/households/{id}/expenses"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema;
+    expect(expense?.properties?.totalCents?.maximum).toBe(10_000_000);
+    expect(expense?.properties?.items?.items?.properties?.priceCents).toMatchObject({
+      minimum: -10_000_000,
+      maximum: 10_000_000,
+    });
+    expect(expense?.properties?.weights?.items?.properties?.weight?.maximum).toBe(10_000);
+  });
+
   test.each(["/api/v1/households"])(
     "POST %s documents a Bearer token request example (#13)",
     async (routePath) => {

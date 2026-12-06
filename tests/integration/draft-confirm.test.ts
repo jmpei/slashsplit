@@ -253,6 +253,17 @@ describe("confirming a receipt draft", () => {
       ],
     });
   });
+
+  test("an edited total past $100,000.00 is rejected with 400 and the draft stays DRAFT", async () => {
+    const eid = await scanDraft("costco", houseId, bo);
+    const res = await confirm(eid, bo, {
+      totalCents: 10_000_001,
+      items: [{ name: "Piano", priceCents: 10_000_001, taxCodes: [], participantIds: [bo.userId] }],
+      taxes: [],
+    });
+    expect(res.status).toBe(400);
+    expect(await fetchExpense(eid)).toMatchObject({ status: "DRAFT", totalCents: 1123, shares: [] });
+  });
 });
 
 describe("listing expenses by status", () => {
