@@ -44,6 +44,13 @@ Why SlashSplit is built the way it is, and what each choice costs. One entry per
 - **Trade-off:** a lost token can't be shown again; the user creates a new one.
 - **Code:** `src/server/auth.ts`, `src/server/tokens.ts`.
 
+### Addendum: token management checks the database session
+
+- **Choice:** creating, listing and revoking tokens (the three `/api/v1/tokens` operations and the token page's server actions) call `getSession` with `disableCookieCache`, so they read the `Session` row and refuse a cookie whose row is gone: 401 on the routes, a redirect to sign-in from the actions.
+- **Why:** the cookie cache keeps a signed copy of the session in the cookie, and Better Auth trusts a valid signature without asking the database. Sign-out deletes the row but can't recall the copy the browser already holds, so for up to 5 minutes the old cookie could still create a Bearer token. That turned a short-lived cookie into a credential that never expires.
+- **Trade-off:** one indexed lookup per token call. Other cookie calls (household pages, the 2 s `/version` poll) keep the cache and a window of up to 5 minutes after sign-out, in exchange for no database hit per request. Minting credentials can't accept that window.
+- **Code:** `databaseSessionUserId` in `src/server/api.ts`, used by `requireSession` and `src/app/settings/tokens/actions.ts`.
+
 ## 7. Real-time runs on polling in production
 
 - **Choice:** the household page polls `/version` every 2 s; Pusher push is wired but optional, and production runs without it.
