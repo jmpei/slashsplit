@@ -456,20 +456,70 @@ describe("amount and weight limits ($100,000.00 and 10,000)", () => {
     expect(patch.status).toBe(400);
   });
 
+  // Ada's items add up to 2 × MAX and Bo's discount to −MAX: every field is in range, the shares are not.
+  const overflowingItems = () => [
+    { name: "Laptop", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
+    { name: "Camera", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
+    { name: "Trade-in", priceCents: -MAX, taxCodes: [], participantIds: [bo.userId] },
+  ];
+
   test("an ITEMIZED bill whose discounts push one share past the limit gets 400 and saves nothing", async () => {
     const before = await prisma.expense.count({ where: { householdId: houseId } });
-    const res = await post({
-      splitMode: "ITEMIZED",
-      totalCents: MAX,
-      items: [
-        { name: "Laptop", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
-        { name: "Camera", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
-        { name: "Trade-in", priceCents: -MAX, taxCodes: [], participantIds: [bo.userId] },
-      ],
-      taxes: [],
-    });
+    const res = await post({ splitMode: "ITEMIZED", totalCents: MAX, items: overflowingItems(), taxes: [] });
     expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/share/);
     expect(await prisma.expense.count({ where: { householdId: houseId } })).toBe(before);
+  });
+
+  test("shares of ±$22,000,000 (220 items each way, total 0) get 400 instead of overflowing int4", async () => {
+    const before = await prisma.expense.count({ where: { householdId: houseId } });
+    const items = [
+      ...Array.from({ length: 220 }, (_, i) => ({
+        name: `Gold ${i}`,
+        priceCents: MAX,
+        taxCodes: [],
+        participantIds: [ada.userId],
+      })),
+      ...Array.from({ length: 220 }, (_, i) => ({
+        name: `Refund ${i}`,
+        priceCents: -MAX,
+        taxCodes: [],
+        participantIds: [bo.userId],
+      })),
+    ];
+    const res = await post({ splitMode: "ITEMIZED", totalCents: 0, items, taxes: [] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/share/);
+    expect(await prisma.expense.count({ where: { householdId: houseId } })).toBe(before);
+  });
+
+  test("an edit whose shares pass the limit gets 400 and leaves the expense unchanged", async () => {
+    const created = await post({ splitMode: "EQUAL", totalCents: 900 });
+    const { id: eid } = await created.json();
+    const patch = await served(
+      updateExpense(
+        request(`/api/v1/households/${houseId}/expenses/${eid}`, ada, {
+          method: "PATCH",
+          body: {
+            payerId: ada.userId,
+            merchant: "Big Spend",
+            date: "2026-11-10",
+            splitMode: "ITEMIZED",
+            totalCents: MAX,
+            items: overflowingItems(),
+            taxes: [],
+          },
+        }),
+        expenseParams(houseId, eid),
+      ),
+    );
+    expect(patch.status).toBe(400);
+    expect((await patch.json()).error).toMatch(/share/);
+    const stored = await (
+      await getExpense(request(`/api/v1/households/${houseId}/expenses/${eid}`, ada), expenseParams(houseId, eid))
+    ).json();
+    expect(stored).toMatchObject({ splitMode: "EQUAL", totalCents: 900, items: [] });
+    expect(stored.shares.map((s: { amountCents: number }) => s.amountCents)).toEqual([300, 300, 300]);
   });
 });
 

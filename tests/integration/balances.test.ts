@@ -180,6 +180,7 @@ describe("balances, settlement plan, and marking a transfer paid", () => {
         params(houseId),
       ).catch(() => new Response(null, { status: 500 }));
       expect(res.status).toBe(400);
+      expect((await res.json()).error).toContain("$100,000.00");
     }
     const after = await (await getBalances(request(`/api/v1/households/${houseId}/balances`, ada), params(houseId))).json();
     expect(after).toEqual(before);
