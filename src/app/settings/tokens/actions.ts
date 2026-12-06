@@ -4,15 +4,15 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createTokenBody } from "@/lib/schemas/tokens";
-import { auth } from "@/server/auth";
+import { databaseSessionUserId } from "@/server/api";
 import { createToken, revokeToken } from "@/server/tokens";
 
 export type CreateTokenState = { error: string; token?: string; name?: string };
 
 async function requireUserId(): Promise<string> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in");
-  return session.user.id;
+  const userId = await databaseSessionUserId(await headers());
+  if (!userId) redirect("/sign-in");
+  return userId;
 }
 
 export async function createTokenAction(_prev: CreateTokenState, form: FormData): Promise<CreateTokenState> {

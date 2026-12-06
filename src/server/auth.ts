@@ -1,7 +1,8 @@
 // Sign-in with Better Auth (#3): Google OAuth everywhere, plus an email/password test login that
 // exists only outside production (local, CI, Vercel preview) so E2E can sign in without Google.
 // The session travels in a signed JWT cookie (cookie cache, HS256) backed by a Session row that
-// sign-out deletes.
+// sign-out deletes. The cache is trusted for up to 5 min after that, except by token management,
+// which reads the row (databaseSessionUserId in src/server/api.ts).
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";

@@ -25,6 +25,13 @@ async function sessionUserId(request: Request): Promise<string | null> {
   return session?.user.id ?? null;
 }
 
+// Reads the Session row instead of trusting the signed cookie cache, which stays valid for up to
+// 5 min after sign-out deletes the row. For calls that must stop the moment the session ends.
+export async function databaseSessionUserId(headers: Headers): Promise<string | null> {
+  const session = await auth.api.getSession({ headers, query: { disableCookieCache: true } });
+  return session?.user.id ?? null;
+}
+
 // A Bearer API token (#13) takes precedence over the session cookie; an unknown token is a 401.
 export async function currentUserId(request: Request): Promise<string | null> {
   const token = bearerToken(request);
@@ -32,7 +39,8 @@ export async function currentUserId(request: Request): Promise<string | null> {
 }
 
 // Token management (#13) takes the browser session only, so a leaked token cannot mint a fresh one
-// that outlives revoking it. Returns the caller's user id, or the 401/403 response to send instead.
+// that outlives revoking it, and checks the Session row, so a cookie kept after sign-out cannot
+// either. Returns the caller's user id, or the 401/403 response to send instead.
 export async function requireSession(request: Request): Promise<{ userId: string } | Response> {
   if (bearerToken(request) !== null) {
     return Response.json(
@@ -40,7 +48,7 @@ export async function requireSession(request: Request): Promise<{ userId: string
       { status: 403 },
     );
   }
-  const userId = await sessionUserId(request);
+  const userId = await databaseSessionUserId(request.headers);
   return userId ? { userId } : unauthorized();
 }
 
