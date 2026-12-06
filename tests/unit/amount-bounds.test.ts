@@ -27,6 +27,11 @@ function messages(result: { success: boolean; error?: { issues: { message: strin
   return (result.error?.issues ?? []).map((issue) => issue.message).join(" ");
 }
 
+// The server action shows only the first issue, so it must be the one that fits the mistake.
+function firstMessage(result: { success: boolean; error?: { issues: { message: string }[] } }) {
+  return result.error?.issues[0]?.message;
+}
+
 describe("expenseBody bounds", () => {
   test("rejects a total one cent past $100,000.00 and names the limit", () => {
     const result = expenseBody.safeParse({ ...base, splitMode: "EQUAL", totalCents: MAX + 1 });
@@ -60,6 +65,37 @@ describe("expenseBody bounds", () => {
     expect(expenseBody.safeParse(ratio(10_001)).success).toBe(false);
     expect(expenseBody.safeParse(ratio(1e15)).success).toBe(false);
     expect(expenseBody.safeParse(ratio(10_000)).success).toBe(true);
+  });
+});
+
+describe("bound messages (the first issue is what the form shows)", () => {
+  test("a total, price, tax or weight past the cap names the cap", () => {
+    expect(firstMessage(expenseBody.safeParse({ ...base, splitMode: "EQUAL", totalCents: MAX + 1 }))).toBe(
+      "Each amount can be at most $100,000.00.",
+    );
+    expect(firstMessage(expenseBody.safeParse(itemized(MAX + 1, 0, 0)))).toBe(
+      "Each amount can be at most $100,000.00.",
+    );
+    expect(firstMessage(expenseBody.safeParse(itemized(0, MAX + 1, 0)))).toBe(
+      "Each amount can be at most $100,000.00.",
+    );
+    expect(firstMessage(expenseBody.safeParse(ratio(10_001)))).toBe("Weights can be at most 10,000.");
+  });
+
+  test("a discount past the cap gets its own message", () => {
+    expect(firstMessage(expenseBody.safeParse(itemized(-MAX - 1, 0, 0)))).toBe(
+      "A discount can be at most $100,000.00.",
+    );
+  });
+
+  test("a hugely negative total, tax or settlement says it cannot be negative", () => {
+    expect(firstMessage(expenseBody.safeParse({ ...base, splitMode: "EQUAL", totalCents: -MAX - 1 }))).toBe(
+      "Total cannot be negative.",
+    );
+    expect(firstMessage(expenseBody.safeParse(itemized(0, -MAX - 1, 0)))).toBe("Tax cannot be negative.");
+    expect(
+      firstMessage(recordSettlementBody.safeParse({ fromUserId: "u1", toUserId: "u2", amountCents: -MAX - 1 })),
+    ).toBe("Amount must be positive.");
   });
 });
 

@@ -85,6 +85,18 @@ describe("/api/openapi.json", () => {
     expect(settlement?.properties?.amountCents?.maximum).toBe(10_000_000);
   });
 
+  test("documents expense shares as bounded by the same limit", async () => {
+    const doc = await (await getOpenApi()).json();
+    const expense =
+      doc.paths?.["/api/v1/households/{id}/expenses/{eid}"]?.get?.responses?.["200"]?.content?.[
+        "application/json"
+      ]?.schema;
+    expect(expense?.properties?.shares?.items?.properties?.amountCents).toMatchObject({
+      minimum: -10_000_000,
+      maximum: 10_000_000,
+    });
+  });
+
   test.each(["/api/v1/households"])(
     "POST %s documents a Bearer token request example (#13)",
     async (routePath) => {
