@@ -3,10 +3,16 @@
 
 export const DEFAULT_SCAN_DAILY_LIMIT = 20;
 
-// A whole number from RECEIPT_SCAN_DAILY_LIMIT (0 turns scanning off); anything else keeps the default.
+// The count column is a Postgres integer, so a larger limit would make every scan fail.
+const MAX_LIMIT = 2_147_483_647;
+
+// A whole number from RECEIPT_SCAN_DAILY_LIMIT (0 turns scanning off); anything else, or a number too
+// large for the count column, keeps the default.
 export function scanDailyLimit(env: Record<string, string | undefined>): number {
   const raw = env.RECEIPT_SCAN_DAILY_LIMIT;
-  return raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : DEFAULT_SCAN_DAILY_LIMIT;
+  if (raw === undefined || !/^\d+$/.test(raw)) return DEFAULT_SCAN_DAILY_LIMIT;
+  const limit = Number(raw);
+  return limit <= MAX_LIMIT ? limit : DEFAULT_SCAN_DAILY_LIMIT;
 }
 
 // The quota window is the UTC day on purpose: one server-side window for every user, whatever their

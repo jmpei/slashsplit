@@ -439,7 +439,13 @@ export function buildOpenApiSpec() {
               content: { "application/json": { schema: jsonSchema(errorSchema) } },
             },
             "429": {
-              description: "The caller has used today's receipt scans (RECEIPT_SCAN_DAILY_LIMIT, default 20 per UTC day). `Retry-After` gives the seconds until the next UTC day; a rejected upload does not count.",
+              description: "The caller has used today's receipt scans (RECEIPT_SCAN_DAILY_LIMIT, default 20 per UTC day), or scanning is turned off (limit 0, no `Retry-After`). A rejected upload does not count.",
+              headers: {
+                "Retry-After": {
+                  description: "Seconds until the next UTC day, when the caller's count starts again.",
+                  schema: { type: "integer" },
+                },
+              },
               content: { "application/json": { schema: jsonSchema(errorSchema) } },
             },
             ...authErrors,

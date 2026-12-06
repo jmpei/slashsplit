@@ -79,9 +79,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (image instanceof Response) return image;
   // Checked after the upload is validated (a rejected file costs nothing) and before Gemini is called.
   const limit = scanDailyLimit(process.env);
+  if (limit === 0) {
+    return Response.json({ error: "Receipt scanning is turned off. Add the expense by hand." }, { status: 429 });
+  }
   if (!(await consumeScanQuota(caller.userId, limit))) {
+    const scans = limit === 1 ? "1 receipt scan" : `${limit} receipt scans`;
     return Response.json(
-      { error: `You’ve reached today’s limit of ${limit} receipt scans. Add the expense by hand, or scan again tomorrow.` },
+      { error: `You’ve reached today’s limit of ${scans}. Add the expense by hand, or scan again tomorrow.` },
       { status: 429, headers: { "Retry-After": String(secondsUntilNextUtcDay(new Date())) } },
     );
   }
