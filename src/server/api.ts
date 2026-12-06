@@ -1,5 +1,6 @@
 // Shared pieces for /api/v1 route handlers: who is calling, the membership check, body parsing,
-// and error responses with one shape ({ error }).
+// and error responses with one shape ({ error }). The tokens page and its server actions also use
+// databaseSessionUserId.
 import type { z } from "zod";
 import { auth } from "@/server/auth";
 import { isMember } from "@/server/households";

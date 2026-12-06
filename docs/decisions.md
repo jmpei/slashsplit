@@ -46,10 +46,10 @@ Why SlashSplit is built the way it is, and what each choice costs. One entry per
 
 ### Addendum: token management checks the database session
 
-- **Choice:** creating, listing and revoking tokens (the three `/api/v1/tokens` operations and the token page's server actions) call `getSession` with `disableCookieCache`, so they read the `Session` row and refuse a cookie whose row is gone: 401 on the routes, a redirect to sign-in from the actions.
-- **Why:** the cookie cache keeps a signed copy of the session in the cookie, and Better Auth trusts a valid signature without asking the database. Sign-out deletes the row but can't recall the copy the browser already holds, so for up to 5 minutes the old cookie could still create a Bearer token. That turned a short-lived cookie into a credential that never expires.
-- **Trade-off:** one indexed lookup per token call. Other cookie calls (household pages, the 2 s `/version` poll) keep the cache and a window of up to 5 minutes after sign-out, in exchange for no database hit per request. Minting credentials can't accept that window.
-- **Code:** `databaseSessionUserId` in `src/server/api.ts`, used by `requireSession` and `src/app/settings/tokens/actions.ts`.
+- **Choice:** creating, listing and revoking tokens (the three `/api/v1/tokens` operations, the tokens page and its server actions) call `getSession` with `disableCookieCache`, so they read the `Session` row and refuse a cookie whose row is gone or expired: 401 on the routes, a redirect to sign-in from the page and the actions.
+- **Why:** the cookie cache keeps a signed copy of the session in the cookie, and Better Auth trusts a valid signature without asking the database. Sign-out expires the cookies in that browser, but a copy taken earlier (stolen or logged) still carries a valid signature, and so does the cookie of a session whose row was deleted another way (revoked) or has expired. For up to 5 minutes such a cookie could still create a Bearer token, which turned a short-lived cookie into a credential that never expires.
+- **Trade-off:** each token call reads the `Session` row, re-signs the `session_data` cookie and sends it back as Set-Cookie, and about once a day (`updateAge`) also writes a session refresh to the row. Other cookie calls (household pages, the 2 s `/version` poll) keep the cache and its window of up to 5 minutes, in exchange for no database hit per request. Minting credentials can't accept that window.
+- **Code:** `databaseSessionUserId` in `src/server/api.ts`, used by `requireSession`, `src/app/settings/tokens/page.tsx` and `src/app/settings/tokens/actions.ts`.
 
 ## 7. Real-time runs on polling in production
 
