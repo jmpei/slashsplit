@@ -8,11 +8,11 @@ import { GET as listHouseholds } from "@/app/api/v1/households/route";
 
 let requestCookie = "";
 
-// vi.mock is hoisted above the imports. The actions read the request through next/headers;
-// Better Auth's nextCookies plugin also loads it and writes Set-Cookie through cookies().
+// vi.mock is hoisted above the imports. Our code reads the request through this mocked
+// next/headers. Better Auth's nextCookies plugin is an external dependency, so it loads the real
+// module, whose headers() and cookies() throw outside a request scope; the plugin swallows that.
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ cookie: requestCookie }),
-  cookies: async () => ({ set: vi.fn(), get: vi.fn() }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({
