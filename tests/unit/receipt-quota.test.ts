@@ -1,5 +1,6 @@
 // Receipt-scan quota helpers: the daily limit from the environment and the UTC day window.
 import { describe, expect, test } from "vitest";
+import { buildOpenApiSpec } from "@/lib/openapi";
 import {
   DEFAULT_SCAN_DAILY_LIMIT,
   scanDailyLimit,
@@ -21,6 +22,12 @@ describe("scanDailyLimit", () => {
     expect(scanDailyLimit({ RECEIPT_SCAN_DAILY_LIMIT: "0" })).toBe(0);
   });
 
+  test("keeps the default for a number Postgres can't store as an integer", () => {
+    expect(scanDailyLimit({ RECEIPT_SCAN_DAILY_LIMIT: "2147483647" })).toBe(2147483647);
+    expect(scanDailyLimit({ RECEIPT_SCAN_DAILY_LIMIT: "2147483648" })).toBe(DEFAULT_SCAN_DAILY_LIMIT);
+    expect(scanDailyLimit({ RECEIPT_SCAN_DAILY_LIMIT: "99999999999999999999999" })).toBe(DEFAULT_SCAN_DAILY_LIMIT);
+  });
+
   test.each(["abc", "-1", "2.5", ""])("ignores %j and keeps the default", (value) => {
     expect(scanDailyLimit({ RECEIPT_SCAN_DAILY_LIMIT: value })).toBe(DEFAULT_SCAN_DAILY_LIMIT);
   });
@@ -34,5 +41,15 @@ describe("UTC day window", () => {
   test("seconds until the next UTC midnight", () => {
     expect(secondsUntilNextUtcDay(new Date("2026-12-05T23:59:30Z"))).toBe(30);
     expect(secondsUntilNextUtcDay(new Date("2026-12-05T00:00:00Z"))).toBe(86400);
+  });
+});
+
+describe("OpenAPI", () => {
+  test("the scan route's 429 declares its Retry-After header", () => {
+    const spec = buildOpenApiSpec() as unknown as {
+      paths: Record<string, { post: { responses: Record<string, { headers?: Record<string, unknown> }> } }>;
+    };
+    const refused = spec.paths["/api/v1/households/{id}/receipts/scan"].post.responses["429"];
+    expect(refused.headers?.["Retry-After"]).toMatchObject({ schema: { type: "integer" } });
   });
 });

@@ -49,12 +49,14 @@ let ada: Caller;
 let bo: Caller;
 let cy: Caller;
 let houseId: string;
+let inviteCode: string;
 
 beforeAll(async () => {
   [ada, bo, cy] = await Promise.all([signUp("Ada"), signUp("Bo"), signUp("Cy")]);
   const res = await createHousehold(jsonRequest("/api/v1/households", ada, { name: "Quota House" }));
   const house = await res.json();
   houseId = house.id;
+  inviteCode = house.inviteCode;
   createdHouseholdIds.push(houseId);
   await joinHousehold(jsonRequest("/api/v1/households/join", bo, { inviteCode: house.inviteCode }));
   await joinHousehold(jsonRequest("/api/v1/households/join", cy, { inviteCode: house.inviteCode }));
@@ -98,6 +100,28 @@ describe("daily receipt-scan quota on the scan route", () => {
     expect((await scan(cy, notAnImage)).status).toBe(400);
     expect((await scan(cy)).status).toBe(201);
     expect((await scan(cy)).status).toBe(429);
+  });
+});
+
+describe("the 429 message", () => {
+  test("a limit of 1 says '1 receipt scan', not 'scans'", async () => {
+    vi.stubEnv("RECEIPT_EXTRACTOR", "fixture:costco");
+    vi.stubEnv("RECEIPT_SCAN_DAILY_LIMIT", "1");
+    const gus = await signUp("Gus");
+    await joinHousehold(jsonRequest("/api/v1/households/join", gus, { inviteCode }));
+    expect((await scan(gus)).status).toBe(201);
+    const refused = await scan(gus);
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).error).toMatch(/limit of 1 receipt scan\./);
+  });
+
+  test("a limit of 0 says scanning is turned off and sends no Retry-After", async () => {
+    vi.stubEnv("RECEIPT_EXTRACTOR", "fixture:costco");
+    vi.stubEnv("RECEIPT_SCAN_DAILY_LIMIT", "0");
+    const refused = await scan(ada);
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).error).toMatch(/turned off/);
+    expect(refused.headers.get("retry-after")).toBeNull();
   });
 });
 
