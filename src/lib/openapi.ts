@@ -104,7 +104,7 @@ const eidParam = {
 // Token management (#13) takes the browser session only.
 const sessionOnly = { security: [{ cookieAuth: [] }] };
 const sessionUnauthorized = {
-  description: "Not signed in, or signed out (checked in the database).",
+  description: "No live session: not signed in, or the session was signed out, revoked or has expired.",
   content: { "application/json": { schema: jsonSchema(errorSchema) } },
 };
 const bearerForbidden = {
