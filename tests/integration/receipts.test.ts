@@ -7,6 +7,7 @@ import { POST as createHousehold } from "@/app/api/v1/households/route";
 import { POST as joinHousehold } from "@/app/api/v1/households/join/route";
 import { GET as getBalances } from "@/app/api/v1/households/[id]/balances/route";
 import { POST as scanReceipt } from "@/app/api/v1/households/[id]/receipts/scan/route";
+import { SCAN_FAILED_MESSAGE } from "@/server/receipts";
 
 const runId = Date.now();
 const domain = `-rcpt-${runId}@test.slashsplit.dev`;
@@ -147,6 +148,23 @@ describe("scanning a receipt into a draft expense", () => {
     });
     expect(typeof draft.scanError).toBe("string");
     expect(draft.scanError.length).toBeGreaterThan(0);
+  });
+
+  test("a reply with amounts past $100,000.00 becomes an empty DRAFT with scanError; the scan still counts", async () => {
+    // Next serves an uncaught error as 500; calling the handler directly surfaces it as a rejection.
+    const res = await scanWithFixture("out-of-range", cy).catch(() => new Response(null, { status: 500 }));
+    expect(res.status).toBe(201);
+    const draft = await res.json();
+    expect(draft).toMatchObject({
+      status: "DRAFT",
+      payerId: cy.userId,
+      totalCents: 0,
+      items: [],
+      taxes: [],
+      scanError: SCAN_FAILED_MESSAGE,
+    });
+    const usage = await prisma.receiptScanUsage.findMany({ where: { userId: cy.userId } });
+    expect(usage.map((u) => u.count)).toEqual([1]);
   });
 
   test("an extractor that throws also yields an empty DRAFT with scanError", async () => {

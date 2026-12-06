@@ -1,7 +1,7 @@
 // Expense service (#6): create, list, view, edit and delete expenses inside a household.
 // Computes shares through the pure split functions in src/lib/split/ and stores plain integer cents.
 import { prisma } from "@/server/db";
-import type { DraftEdits, ExpenseInput } from "@/lib/schemas/expenses";
+import { formatCents, MAX_CENTS, type DraftEdits, type ExpenseInput } from "@/lib/schemas/expenses";
 import { splitByRatio, splitEqual, splitItemized, type Share } from "@/lib/split/split-expense";
 import { bumpHouseholdVersion, listMembers, NotFoundError } from "@/server/households";
 import { notifyHouseholdUpdated } from "@/server/realtime";
@@ -70,8 +70,9 @@ function computeSharesForInput(memberIds: string[], input: ExpenseInput): Share[
       `Items (${itemsSum}) plus taxes (${taxesSum}) must equal the total (${input.totalCents}).`,
     );
   }
+  let shares: Share[];
   try {
-    return splitItemized({
+    shares = splitItemized({
       memberIds,
       items: input.items.map((item) => ({
         priceCents: item.priceCents,
@@ -83,6 +84,12 @@ function computeSharesForInput(memberIds: string[], input: ExpenseInput): Share[
   } catch (error) {
     throw new ValidationError(error instanceof Error ? error.message : "Invalid split.");
   }
+  // Bounded items can still add up past the cap for one person when discounts land on someone else.
+  // Only ITEMIZED needs this: EQUAL and RATIO shares are each at most the total, which is at most MAX_CENTS.
+  if (shares.some((share) => Math.abs(share.amountCents) > MAX_CENTS)) {
+    throw new ValidationError(`One person's share can be at most ${formatCents(MAX_CENTS)}.`);
+  }
+  return shares;
 }
 
 const expenseInclude = {

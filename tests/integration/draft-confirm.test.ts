@@ -253,6 +253,37 @@ describe("confirming a receipt draft", () => {
       ],
     });
   });
+
+  test("an edited total past $100,000.00 is rejected with 400 and the draft stays DRAFT", async () => {
+    const eid = await scanDraft("costco", houseId, bo);
+    const res = await confirm(eid, bo, {
+      totalCents: 10_000_001,
+      items: [{ name: "Piano", priceCents: 10_000_001, taxCodes: [], participantIds: [bo.userId] }],
+      taxes: [],
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("$100,000.00");
+    expect(await fetchExpense(eid)).toMatchObject({ status: "DRAFT", totalCents: 1123, shares: [] });
+  });
+
+  test("an edited draft whose shares pass $100,000.00 is rejected with 400 and stays DRAFT", async () => {
+    const MAX = 10_000_000;
+    const eid = await scanDraft("costco", houseId, bo);
+    const res = await confirm(eid, bo, {
+      totalCents: MAX,
+      items: [
+        { name: "Laptop", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
+        { name: "Camera", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
+        { name: "Trade-in", priceCents: -MAX, taxCodes: [], participantIds: [bo.userId] },
+      ],
+      taxes: [],
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/share/);
+    const after = await fetchExpense(eid);
+    expect(after).toMatchObject({ status: "DRAFT", totalCents: 1123, shares: [] });
+    expect(after.items).toHaveLength(2);
+  });
 });
 
 describe("listing expenses by status", () => {

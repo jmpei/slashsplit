@@ -54,6 +54,49 @@ describe("/api/openapi.json", () => {
     });
   });
 
+  test("documents the product limits on amounts and weights", async () => {
+    const doc = await (await getOpenApi()).json();
+    const expense =
+      doc.paths?.["/api/v1/households/{id}/expenses"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema;
+    expect(expense?.properties?.totalCents?.maximum).toBe(10_000_000);
+    expect(expense?.properties?.items?.items?.properties?.priceCents).toMatchObject({
+      minimum: -10_000_000,
+      maximum: 10_000_000,
+    });
+    expect(expense?.properties?.weights?.items?.properties?.weight?.maximum).toBe(10_000);
+    expect(expense?.properties?.taxes?.items?.properties?.amountCents).toMatchObject({
+      minimum: 0,
+      maximum: 10_000_000,
+    });
+
+    const confirm =
+      doc.paths?.["/api/v1/households/{id}/expenses/{eid}/confirm"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema;
+    expect(confirm?.properties?.totalCents?.maximum).toBe(10_000_000);
+    expect(confirm?.properties?.items?.items?.properties?.priceCents?.minimum).toBe(-10_000_000);
+
+    const settlement =
+      doc.paths?.["/api/v1/households/{id}/settlements"]?.post?.requestBody?.content?.[
+        "application/json"
+      ]?.schema;
+    expect(settlement?.properties?.amountCents?.maximum).toBe(10_000_000);
+  });
+
+  test("documents expense shares as bounded by the same limit", async () => {
+    const doc = await (await getOpenApi()).json();
+    const expense =
+      doc.paths?.["/api/v1/households/{id}/expenses/{eid}"]?.get?.responses?.["200"]?.content?.[
+        "application/json"
+      ]?.schema;
+    expect(expense?.properties?.shares?.items?.properties?.amountCents).toMatchObject({
+      minimum: -10_000_000,
+      maximum: 10_000_000,
+    });
+  });
+
   test.each(["/api/v1/households"])(
     "POST %s documents a Bearer token request example (#13)",
     async (routePath) => {

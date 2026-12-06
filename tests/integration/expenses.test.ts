@@ -395,6 +395,134 @@ describe("recording and managing expenses", () => {
   });
 });
 
+describe("amount and weight limits ($100,000.00 and 10,000)", () => {
+  const MAX = 10_000_000;
+
+  // Next serves an uncaught error as 500; calling the handler directly surfaces it as a rejection.
+  async function served(response: Promise<Response>): Promise<Response> {
+    return response.catch(() => new Response(null, { status: 500 }));
+  }
+
+  function post(body: Record<string, unknown>) {
+    return served(
+      createExpense(
+        request(`/api/v1/households/${houseId}/expenses`, ada, {
+          body: { payerId: ada.userId, merchant: "Big Spend", date: "2026-11-10", ...body },
+        }),
+        householdParams(houseId),
+      ),
+    );
+  }
+
+  test("a total past the limit gets 400 naming $100,000.00, and the limit itself is accepted", async () => {
+    const overInt4 = await post({ splitMode: "EQUAL", totalCents: 2147483648 });
+    expect(overInt4.status).toBe(400);
+    expect((await overInt4.json()).error).toContain("$100,000.00");
+
+    expect((await post({ splitMode: "EQUAL", totalCents: MAX + 1 })).status).toBe(400);
+    expect((await post({ splitMode: "EQUAL", totalCents: MAX })).status).toBe(201);
+  });
+
+  test("a RATIO weight past 10,000 gets 400", async () => {
+    const res = await post({
+      splitMode: "RATIO",
+      totalCents: 1000,
+      weights: [
+        { userId: ada.userId, weight: 1e15 },
+        { userId: bo.userId, weight: 1 },
+      ],
+    });
+    expect(res.status).toBe(400);
+  });
+
+  test("editing a total past the limit gets 400", async () => {
+    const created = await post({ splitMode: "EQUAL", totalCents: 900 });
+    const { id: eid } = await created.json();
+    const patch = await served(
+      updateExpense(
+        request(`/api/v1/households/${houseId}/expenses/${eid}`, ada, {
+          method: "PATCH",
+          body: {
+            payerId: ada.userId,
+            merchant: "Big Spend",
+            date: "2026-11-10",
+            splitMode: "EQUAL",
+            totalCents: MAX + 1,
+          },
+        }),
+        expenseParams(houseId, eid),
+      ),
+    );
+    expect(patch.status).toBe(400);
+  });
+
+  // Ada's items add up to 2 × MAX and Bo's discount to −MAX: every field is in range, the shares are not.
+  const overflowingItems = () => [
+    { name: "Laptop", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
+    { name: "Camera", priceCents: MAX, taxCodes: [], participantIds: [ada.userId] },
+    { name: "Trade-in", priceCents: -MAX, taxCodes: [], participantIds: [bo.userId] },
+  ];
+
+  test("an ITEMIZED bill whose discounts push one share past the limit gets 400 and saves nothing", async () => {
+    const before = await prisma.expense.count({ where: { householdId: houseId } });
+    const res = await post({ splitMode: "ITEMIZED", totalCents: MAX, items: overflowingItems(), taxes: [] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/share/);
+    expect(await prisma.expense.count({ where: { householdId: houseId } })).toBe(before);
+  });
+
+  test("shares of ±$22,000,000 (220 items each way, total 0) get 400 instead of overflowing int4", async () => {
+    const before = await prisma.expense.count({ where: { householdId: houseId } });
+    const items = [
+      ...Array.from({ length: 220 }, (_, i) => ({
+        name: `Gold ${i}`,
+        priceCents: MAX,
+        taxCodes: [],
+        participantIds: [ada.userId],
+      })),
+      ...Array.from({ length: 220 }, (_, i) => ({
+        name: `Refund ${i}`,
+        priceCents: -MAX,
+        taxCodes: [],
+        participantIds: [bo.userId],
+      })),
+    ];
+    const res = await post({ splitMode: "ITEMIZED", totalCents: 0, items, taxes: [] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/share/);
+    expect(await prisma.expense.count({ where: { householdId: houseId } })).toBe(before);
+  });
+
+  test("an edit whose shares pass the limit gets 400 and leaves the expense unchanged", async () => {
+    const created = await post({ splitMode: "EQUAL", totalCents: 900 });
+    const { id: eid } = await created.json();
+    const patch = await served(
+      updateExpense(
+        request(`/api/v1/households/${houseId}/expenses/${eid}`, ada, {
+          method: "PATCH",
+          body: {
+            payerId: ada.userId,
+            merchant: "Big Spend",
+            date: "2026-11-10",
+            splitMode: "ITEMIZED",
+            totalCents: MAX,
+            items: overflowingItems(),
+            taxes: [],
+          },
+        }),
+        expenseParams(houseId, eid),
+      ),
+    );
+    expect(patch.status).toBe(400);
+    expect((await patch.json()).error).toMatch(/share/);
+    const stored = await (
+      await getExpense(request(`/api/v1/households/${houseId}/expenses/${eid}`, ada), expenseParams(houseId, eid))
+    ).json();
+    expect(stored).toMatchObject({ splitMode: "EQUAL", totalCents: 900, items: [] });
+    expect(stored.shares.map((s: { amountCents: number }) => s.amountCents)).toEqual([300, 300, 300]);
+  });
+});
+
 describe("expense route access rules", () => {
   test("non-members get 403 on list, create, view, edit and delete", async () => {
     expect(
