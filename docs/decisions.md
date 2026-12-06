@@ -64,3 +64,10 @@ Why SlashSplit is built the way it is, and what each choice costs. One entry per
 - **Why:** simple, and n members need at most n − 1 transfers.
 - **Trade-off:** it is not guaranteed to find the fewest transfers; that problem is NP-hard in general.
 - **Code:** `planSettlement` in `src/lib/split/balances.ts`.
+
+## 10. Editing an expense locks its row first
+
+- **Choice:** an edit starts with a guarded UPDATE of the expense row, which locks it. A second save of the same expense waits, then replaces the first save's rows. An expense deleted meanwhile matches nothing, so the edit answers 404.
+- **Why:** when two roommates saved one expense at once, both saves deleted the old shares and inserted new ones, leaving double shares, and the household's balances returned 500. Under Postgres READ COMMITTED a statement sees only rows committed before it started, so the second DELETE missed the first save's new rows.
+- **Trade-off:** the last writer wins, and a simultaneous edit is overwritten without a warning. A version column with 409 would catch that, at the cost of a migration and an API change. A waiting edit also holds a pool connection, and the wait counts against Prisma's 5 s transaction timeout; past it the edit returns 500 and rolls back, leaving the old shares intact.
+- **Code:** `updateExpense` in `src/server/expenses.ts`; `tests/integration/expense-concurrency.test.ts`.
