@@ -15,7 +15,7 @@ paths:
    - Never use floats, `parseFloat`, or `toFixed` on money; convert only at input/render boundaries (`parseDollarsToCents` / `formatCents`).
    - **Why:** Float sums drift; divided shares must equal the receipt total to the exact cent.
 2. **Largest Remainder split invariant (`src/lib/split/`):**
-   - All money division uses `allocate(totalCents, weights)` (`docs/PLAN.md` §5.1) with deterministic tie-breaking by ascending `userId`.
+   - All money division uses `allocate(totalCents, weights)` (`docs/PLAN.md` §5.1) with deterministic tie-breaking: a tie goes to the member who joined first (`listMembers` orders by `joinedAt`, then `userId`).
    - Keep `src/lib/split/` 100% pure (no Prisma, no Next.js, no `process.env`). Every split test asserts `sum(shares) === totalCents`.
 3. **Service & route boundary (`src/server/` vs `src/app/api/v1/`):**
    - Only `src/server/` imports Prisma (`@/server/db` and `@/generated/prisma/client`).
