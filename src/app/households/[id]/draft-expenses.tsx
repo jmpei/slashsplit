@@ -3,13 +3,14 @@
 // adds, edits and deletes items and taxes, compares items + taxes with the receipt total live, and
 // only enables "Confirm expense" when they match. Confirming calls the confirm endpoint; "Discard
 // draft" deletes the draft through the DELETE expense endpoint after an inline confirmation.
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { compressionSteps, needsCompression } from "@/lib/receipt/compress";
 import { formatCents, parseDollarsToCents, type DraftEdits } from "@/lib/schemas/expenses";
 import type { ExpenseRecord } from "@/server/expenses";
 import type { Member } from "@/server/households";
 import {
+  bodyText,
   buttonDanger,
   buttonPrimary,
   buttonSecondary,
@@ -19,8 +20,12 @@ import {
   chipSlashed,
   errorText,
   field,
+  h2,
+  label,
   NETWORK_ERROR,
 } from "../../ui";
+import { useInlineConfirm } from "../../use-inline-confirm";
+import { toggle } from "./toggle";
 
 // Integer cents to an editable dollar string ("12.05"), without floats.
 function centsToInput(cents: number): string {
@@ -28,21 +33,17 @@ function centsToInput(cents: number): string {
   return `${cents < 0 ? "-" : ""}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
-function toggle<T>(list: T[], value: T): T[] {
-  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-}
-
 async function errorMessage(res: Response): Promise<string> {
   const body = await res.json().catch(() => null);
   return body?.error ?? "Something went wrong. Try again.";
 }
 
-// POSTs to the API; returns the error to show, or null on success. A request that never reaches the
+// Calls the API; returns the error to show, or null on success. A request that never reaches the
 // server (offline, DNS, CORS) becomes NETWORK_ERROR instead of an unhandled rejection.
-async function post(url: string, init: RequestInit): Promise<string | null> {
+async function send(url: string, init: RequestInit): Promise<string | null> {
   let res: Response;
   try {
-    res = await fetch(url, { method: "POST", ...init });
+    res = await fetch(url, init);
   } catch {
     return NETWORK_ERROR;
   }
@@ -92,11 +93,11 @@ export function DraftExpenses(props: {
     <>
       <ScanForm householdId={props.householdId} />
       <section aria-labelledby="drafts-heading" className="flex flex-col gap-4">
-        <h2 id="drafts-heading" className="text-lg font-semibold tracking-tight">
+        <h2 id="drafts-heading" className={h2}>
           Draft receipts to confirm
         </h2>
         {props.drafts.length === 0 ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">No receipts waiting for review.</p>
+          <p className={bodyText}>No receipts waiting for review.</p>
         ) : (
           props.drafts.map((draft) => (
             <DraftEditor
@@ -136,7 +137,10 @@ function ScanForm(props: { householdId: string }) {
         return;
       }
       data.set("file", upload);
-      const failure = await post(`/api/v1/households/${props.householdId}/receipts/scan`, { body: data });
+      const failure = await send(`/api/v1/households/${props.householdId}/receipts/scan`, {
+        method: "POST",
+        body: data,
+      });
       if (failure) {
         setError(failure);
         return;
@@ -148,8 +152,8 @@ function ScanForm(props: { householdId: string }) {
 
   return (
     <form onSubmit={handleSubmit} aria-label="Scan a receipt" className={card}>
-      <h2 className="text-lg font-semibold tracking-tight">Scan a receipt</h2>
-      <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+      <h2 className={h2}>Scan a receipt</h2>
+      <label className={label}>
         Receipt image
         <input
           type="file"
@@ -211,8 +215,7 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
   const itemCents = items.map((item) => parseDollarsToCents(item.priceDollars));
   const taxCents = taxes.map((tax) => parseDollarsToCents(tax.amountDollars));
   const totalCents = parseDollarsToCents(totalDollars);
-  const sumCents =
-    itemCents.reduce<number>((a, c) => a + (c ?? 0), 0) + taxCents.reduce<number>((a, c) => a + (c ?? 0), 0);
+  const sumCents = [...itemCents, ...taxCents].reduce<number>((a, c) => a + (c ?? 0), 0);
 
   let problem = "";
   const badItem = itemCents.findIndex((c) => c === null);
@@ -260,7 +263,8 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
       taxes: taxes.map((tax, i) => ({ code: tax.code, amountCents: taxCents[i]! })),
     };
     startTransition(async () => {
-      const failure = await post(`/api/v1/households/${props.householdId}/expenses/${draft.id}/confirm`, {
+      const failure = await send(`/api/v1/households/${props.householdId}/expenses/${draft.id}/confirm`, {
+        method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(edits),
       });
@@ -285,15 +289,15 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
       )}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+        <label className={label}>
           Merchant
           <input value={merchant} onChange={(e) => setMerchant(e.target.value)} className={field} />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+        <label className={label}>
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={field} />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+        <label className={label}>
           Receipt total ($)
           <input
             inputMode="decimal"
@@ -312,7 +316,7 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
         >
           <legend className="px-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">{`Item ${idx + 1}`}</legend>
           <div className="grid gap-2 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
-            <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+            <label className={label}>
               Item name
               <input
                 value={item.name}
@@ -320,7 +324,7 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
                 className={field}
               />
             </label>
-            <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+            <label className={label}>
               Price ($)
               <input
                 inputMode="decimal"
@@ -386,7 +390,7 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
           className="grid gap-2 rounded-md border border-zinc-200 p-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end dark:border-zinc-800"
         >
           <legend className="px-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">{`Tax ${idx + 1}`}</legend>
-          <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+          <label className={label}>
             Tax code
             <input
               value={tax.code}
@@ -396,7 +400,7 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
               className={`${field} font-mono`}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
+          <label className={label}>
             Tax ($)
             <input
               inputMode="decimal"
@@ -461,39 +465,15 @@ function DraftEditor(props: { householdId: string; members: Member[]; draft: Exp
 // "Discard draft" opens an inline confirmation; Escape or Cancel closes it and returns focus.
 function DiscardDraft(props: { householdId: string; draftId: string }) {
   const router = useRouter();
-  const [confirming, setConfirming] = useState(false);
+  const { confirming, setConfirming, triggerRef, cancelRef } = useInlineConfirm();
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
-  const discardRef = useRef<HTMLButtonElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const wasConfirming = useRef(false);
-
-  useEffect(() => {
-    if (confirming) cancelRef.current?.focus();
-    else if (wasConfirming.current) discardRef.current?.focus();
-    wasConfirming.current = confirming;
-  }, [confirming]);
-
-  useEffect(() => {
-    if (!confirming) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setConfirming(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [confirming]);
 
   function discard() {
     startTransition(async () => {
-      let failure: string | null;
-      try {
-        const res = await fetch(`/api/v1/households/${props.householdId}/expenses/${props.draftId}`, {
-          method: "DELETE",
-        });
-        failure = res.ok ? null : await errorMessage(res);
-      } catch {
-        failure = NETWORK_ERROR;
-      }
+      const failure = await send(`/api/v1/households/${props.householdId}/expenses/${props.draftId}`, {
+        method: "DELETE",
+      });
       if (failure) {
         setError(failure);
         setConfirming(false);
@@ -518,7 +498,7 @@ function DiscardDraft(props: { householdId: string; draftId: string }) {
       ) : (
         <div>
           <button
-            ref={discardRef}
+            ref={triggerRef}
             type="button"
             onClick={() => {
               setError("");

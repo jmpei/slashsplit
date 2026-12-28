@@ -1,10 +1,10 @@
 "use client";
 // Expense entry form (#6): itemized by default (every member ticked on every item; untick to slash),
 // or click "Split equally" to divide the whole bill evenly. Each item ticks the taxes it carries.
-import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
-import { formatCents, localCalendarDay, parseDollarsToCents } from "@/lib/schemas/expenses";
+import { formatCents, localCalendarDay, parseDollarsToCents, type ExpenseInput } from "@/lib/schemas/expenses";
 import type { Member } from "@/server/households";
+import { orNetworkError } from "../../or-network-error";
 import {
   buttonPrimary,
   buttonSecondary,
@@ -16,19 +16,9 @@ import {
   field,
   h2,
   label,
-  NETWORK_ERROR,
 } from "../../ui";
 import { recordExpensePayloadAction } from "./actions";
-
-// Runs a server action; a request that never reaches the server comes back as an error message.
-async function send(run: () => Promise<{ error?: string }>): Promise<{ error?: string }> {
-  try {
-    return await run();
-  } catch (error) {
-    unstable_rethrow(error);
-    return { error: NETWORK_ERROR };
-  }
-}
+import { toggle } from "./toggle";
 
 type DraftItem = {
   name: string;
@@ -47,15 +37,18 @@ export function ExpenseForm(props: {
   currentUserId: string;
   members: Member[];
 }) {
-  const allMemberIds = props.members.map((m) => m.userId);
+  const emptyItem: DraftItem = {
+    name: "",
+    priceDollars: "",
+    taxRows: [],
+    participantIds: props.members.map((m) => m.userId),
+  };
   const [payerId, setPayerId] = useState(props.currentUserId);
   const [merchant, setMerchant] = useState("");
   const [date, setDate] = useState(() => localCalendarDay());
   const [splitMode, setSplitMode] = useState<"ITEMIZED" | "EQUAL">("ITEMIZED");
   const [equalTotalDollars, setEqualTotalDollars] = useState("");
-  const [items, setItems] = useState<DraftItem[]>(() => [
-    { name: "", priceDollars: "", taxRows: [], participantIds: allMemberIds },
-  ]);
+  const [items, setItems] = useState<DraftItem[]>([emptyItem]);
   const [taxes, setTaxes] = useState<DraftTax[]>([]);
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
@@ -66,43 +59,30 @@ export function ExpenseForm(props: {
       : items.reduce((sum, item) => sum + (parseDollarsToCents(item.priceDollars) ?? 0), 0) +
         taxes.reduce((sum, tax) => sum + (parseDollarsToCents(tax.amountDollars) ?? 0), 0);
 
-  function addItem() {
-    setItems((prev) => [
-      ...prev,
-      { name: "", priceDollars: "", taxRows: [], participantIds: allMemberIds },
-    ]);
+  function updateItem(index: number, change: Partial<DraftItem>) {
+    setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...change } : item)));
   }
 
-  function addTax() {
-    setTaxes((prev) => [...prev, { code: "GST", amountDollars: "" }]);
+  function updateTax(index: number, change: Partial<DraftTax>) {
+    setTaxes((prev) => prev.map((tax, i) => (i === index ? { ...tax, ...change } : tax)));
   }
 
-  function toggleParticipant(itemIndex: number, userId: string) {
-    setItems((prev) =>
-      prev.map((item, idx) => {
-        if (idx !== itemIndex) return item;
-        const has = item.participantIds.includes(userId);
-        return {
-          ...item,
-          participantIds: has
-            ? item.participantIds.filter((id) => id !== userId)
-            : [...item.participantIds, userId],
-        };
-      }),
-    );
-  }
-
-  function toggleTax(itemIndex: number, taxRow: number) {
-    setItems((prev) =>
-      prev.map((item, idx) => {
-        if (idx !== itemIndex) return item;
-        const has = item.taxRows.includes(taxRow);
-        return {
-          ...item,
-          taxRows: has ? item.taxRows.filter((r) => r !== taxRow) : [...item.taxRows, taxRow],
-        };
-      }),
-    );
+  function save(
+    expense: Pick<ExpenseInput, "splitMode" | "totalCents" | "items" | "taxes">,
+    onSaved: () => void,
+  ) {
+    startTransition(async () => {
+      const res = await orNetworkError(() =>
+        recordExpensePayloadAction(props.householdId, { payerId, merchant, date, weights: [], ...expense }),
+      );
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setMerchant("");
+      setItems([emptyItem]);
+      onSaved();
+    });
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -115,91 +95,46 @@ export function ExpenseForm(props: {
         setError("Enter a valid dollar total.");
         return;
       }
-      startTransition(async () => {
-        const res = await send(() =>
-          recordExpensePayloadAction(props.householdId, {
-            payerId,
-            merchant,
-            date,
-            splitMode: "EQUAL",
-            totalCents,
-            items: [],
-            taxes: [],
-            weights: [],
-          }),
-        );
-        if (res.error) {
-          setError(res.error);
-          return;
-        }
-        setMerchant("");
+      save({ splitMode, totalCents, items: [], taxes: [] }, () => {
         setEqualTotalDollars("");
         setSplitMode("ITEMIZED");
-        setItems([{ name: "", priceDollars: "", taxRows: [], participantIds: allMemberIds }]);
       });
       return;
     }
 
-    const parsedItems: {
-      name: string;
-      priceCents: number;
-      taxCodes: string[];
-      participantIds: string[];
-    }[] = [];
-    for (let i = 0; i < items.length; i++) {
-      const priceCents = parseDollarsToCents(items[i].priceDollars);
+    const parsedItems: ExpenseInput["items"] = [];
+    for (const [i, item] of items.entries()) {
+      const priceCents = parseDollarsToCents(item.priceDollars);
       if (priceCents === null) {
         setError(`Enter a valid price for Item ${i + 1}.`);
         return;
       }
-      const taxCodes = items[i].taxRows.map((r) => taxes[r].code.trim()).filter(Boolean);
+      const taxCodes = item.taxRows.map((r) => taxes[r].code.trim()).filter(Boolean);
       parsedItems.push({
-        name: items[i].name,
+        name: item.name,
         priceCents,
         taxCodes: [...new Set(taxCodes)],
-        participantIds: items[i].participantIds,
+        participantIds: item.participantIds,
       });
     }
 
-    const parsedTaxes: { code: string; amountCents: number }[] = [];
-    for (let i = 0; i < taxes.length; i++) {
-      const amountCents = parseDollarsToCents(taxes[i].amountDollars);
+    const parsedTaxes: ExpenseInput["taxes"] = [];
+    for (const [i, tax] of taxes.entries()) {
+      const amountCents = parseDollarsToCents(tax.amountDollars);
       if (amountCents === null || amountCents < 0) {
         setError(`Enter a valid amount for tax ${i + 1}.`);
         return;
       }
       if (amountCents > 0 && !items.some((item) => item.taxRows.includes(i))) {
-        setError(`Tick the items that carry ${taxes[i].code.trim() || `tax ${i + 1}`}.`);
+        setError(`Tick the items that carry ${tax.code.trim() || `tax ${i + 1}`}.`);
         return;
       }
-      parsedTaxes.push({ code: taxes[i].code, amountCents });
+      parsedTaxes.push({ code: tax.code, amountCents });
     }
 
-    const totalCents =
-      parsedItems.reduce((a, it) => a + it.priceCents, 0) +
-      parsedTaxes.reduce((a, t) => a + t.amountCents, 0);
-
-    startTransition(async () => {
-      const res = await send(() =>
-        recordExpensePayloadAction(props.householdId, {
-          payerId,
-          merchant,
-          date,
-          splitMode: "ITEMIZED",
-          totalCents,
-          items: parsedItems,
-          taxes: parsedTaxes,
-          weights: [],
-        }),
-      );
-      if (res.error) {
-        setError(res.error);
-        return;
-      }
-      setMerchant("");
-      setItems([{ name: "", priceDollars: "", taxRows: [], participantIds: allMemberIds }]);
-      setTaxes([]);
-    });
+    save({ splitMode, totalCents: computedTotalCents, items: parsedItems, taxes: parsedTaxes }, () =>
+      setTaxes([]),
+    );
   }
 
   return (
@@ -297,11 +232,7 @@ export function ExpenseForm(props: {
                     Item name
                     <input
                       value={item.name}
-                      onChange={(e) =>
-                        setItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, name: e.target.value } : it)),
-                        )
-                      }
+                      onChange={(e) => updateItem(idx, { name: e.target.value })}
                       required
                       className={field}
                     />
@@ -311,13 +242,7 @@ export function ExpenseForm(props: {
                     <input
                       inputMode="decimal"
                       value={item.priceDollars}
-                      onChange={(e) =>
-                        setItems((prev) =>
-                          prev.map((it, i) =>
-                            i === idx ? { ...it, priceDollars: e.target.value } : it,
-                          ),
-                        )
-                      }
+                      onChange={(e) => updateItem(idx, { priceDollars: e.target.value })}
                       required
                       className={`${field} tabular-nums`}
                     />
@@ -334,7 +259,9 @@ export function ExpenseForm(props: {
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() => toggleParticipant(idx, m.userId)}
+                          onChange={() =>
+                            updateItem(idx, { participantIds: toggle(item.participantIds, m.userId) })
+                          }
                         />
                         {m.name}
                       </label>
@@ -354,7 +281,7 @@ export function ExpenseForm(props: {
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={() => toggleTax(idx, taxRow)}
+                            onChange={() => updateItem(idx, { taxRows: toggle(item.taxRows, taxRow) })}
                           />
                           <span className="font-mono">{tax.code.trim() || `Tax ${taxRow + 1}`}</span>
                         </label>
@@ -372,11 +299,7 @@ export function ExpenseForm(props: {
                 Tax code
                 <input
                   value={tax.code}
-                  onChange={(e) =>
-                    setTaxes((prev) =>
-                      prev.map((t, i) => (i === idx ? { ...t, code: e.target.value } : t)),
-                    )
-                  }
+                  onChange={(e) => updateTax(idx, { code: e.target.value })}
                   className={`${field} font-mono`}
                 />
               </label>
@@ -385,13 +308,7 @@ export function ExpenseForm(props: {
                 <input
                   inputMode="decimal"
                   value={tax.amountDollars}
-                  onChange={(e) =>
-                    setTaxes((prev) =>
-                      prev.map((t, i) =>
-                        i === idx ? { ...t, amountDollars: e.target.value } : t,
-                      ),
-                    )
-                  }
+                  onChange={(e) => updateTax(idx, { amountDollars: e.target.value })}
                   className={`${field} tabular-nums`}
                 />
               </label>
@@ -399,10 +316,10 @@ export function ExpenseForm(props: {
           ))}
 
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={addItem} className={buttonSecondary}>
+            <button type="button" onClick={() => setItems((prev) => [...prev, emptyItem])} className={buttonSecondary}>
               Add item
             </button>
-            <button type="button" onClick={addTax} className={buttonSecondary}>
+            <button type="button" onClick={() => setTaxes((prev) => [...prev, { code: "GST", amountDollars: "" }])} className={buttonSecondary}>
               Add tax
             </button>
           </div>

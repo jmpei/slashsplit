@@ -2,22 +2,18 @@
 // Create-a-token form that shows the new plaintext token once, and a revoke button that asks for
 // confirmation first (#13). Escape cancels the confirmation; failures are announced in status regions.
 import { unstable_rethrow } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
-import { buttonDanger, buttonPrimary, buttonSecondary, errorText, field, label, NETWORK_ERROR } from "../../ui";
+import { useActionState, useState } from "react";
+import { orNetworkError } from "../../or-network-error";
+import { bodyText, buttonDanger, buttonPrimary, buttonSecondary, errorText, field, label, NETWORK_ERROR } from "../../ui";
+import { useInlineConfirm } from "../../use-inline-confirm";
 import { createTokenAction, revokeTokenAction, type CreateTokenState } from "./actions";
 
 const initial: CreateTokenState = { error: "" };
 
 export function CreateTokenForm() {
   const [state, formAction, pending] = useActionState(
-    async (prev: CreateTokenState, form: FormData): Promise<CreateTokenState> => {
-      try {
-        return await createTokenAction(prev, form);
-      } catch (error) {
-        unstable_rethrow(error);
-        return { error: NETWORK_ERROR };
-      }
-    },
+    (prev: CreateTokenState, form: FormData): Promise<CreateTokenState> =>
+      orNetworkError(() => createTokenAction(prev, form)),
     initial,
   );
   const [copied, setCopied] = useState(false);
@@ -44,7 +40,7 @@ export function CreateTokenForm() {
           <code data-testid="new-token" className="break-all font-mono text-xs">
             {state.token}
           </code>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className={bodyText}>
             You will not see this token again. Copy it now and keep it secret.
           </p>
           <button
@@ -64,34 +60,15 @@ export function CreateTokenForm() {
 }
 
 export function RevokeTokenButton({ id, name }: { id: string; name: string }) {
-  const [confirming, setConfirming] = useState(false);
+  const { confirming, setConfirming, triggerRef, cancelRef } = useInlineConfirm();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const revokeRef = useRef<HTMLButtonElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const wasConfirming = useRef(false);
-
-  // Keep keyboard focus in place: on Cancel when the confirmation opens, back on Revoke when it closes.
-  useEffect(() => {
-    if (confirming) cancelRef.current?.focus();
-    else if (wasConfirming.current) revokeRef.current?.focus();
-    wasConfirming.current = confirming;
-  }, [confirming]);
-
-  useEffect(() => {
-    if (!confirming) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setConfirming(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [confirming]);
 
   if (!confirming) {
     return (
       <div className="flex flex-col items-start gap-1">
         <button
-          ref={revokeRef}
+          ref={triggerRef}
           type="button"
           aria-label={`Revoke ${name}`}
           className={buttonSecondary}

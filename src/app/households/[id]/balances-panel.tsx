@@ -1,13 +1,13 @@
 "use client";
 // Balances and greedy settlement plan (#7): shows each member's net balance and lets roommates mark
 // any recommended transfer as paid with one click. A failed mark is announced in a status region.
-import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatCents } from "@/lib/schemas/expenses";
 import { formatSignedCents } from "@/lib/schemas/settlements";
 import type { Balance, Transfer } from "@/lib/split/balances";
 import type { Member } from "@/server/households";
-import { bodyText, buttonSecondary, card, errorText, h2, NETWORK_ERROR } from "../../ui";
+import { orNetworkError } from "../../or-network-error";
+import { bodyText, buttonSecondary, card, errorText, h2 } from "../../ui";
 import { markTransferPaidAction } from "./actions";
 
 export function BalancesPanel(props: {
@@ -23,17 +23,8 @@ export function BalancesPanel(props: {
   function markPaid(t: Transfer) {
     setError("");
     startTransition(async () => {
-      try {
-        const res = await markTransferPaidAction(props.householdId, {
-          fromUserId: t.fromUserId,
-          toUserId: t.toUserId,
-          amountCents: t.amountCents,
-        });
-        if (res.error) setError(res.error);
-      } catch (err) {
-        unstable_rethrow(err);
-        setError(NETWORK_ERROR);
-      }
+      const res = await orNetworkError(() => markTransferPaidAction(props.householdId, t));
+      if (res.error) setError(res.error);
     });
   }
 
