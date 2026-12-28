@@ -2,10 +2,7 @@
 // run on their own Neon branch (#15); then build.
 import { execSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-
-// Every URL Prisma or the app may connect to. prisma.config.ts migrates through the first one set
-// of DIRECT_URL, DATABASE_URL_UNPOOLED (the Neon integration's name), DATABASE_URL.
-const DATABASE_URL_NAMES = ["DIRECT_URL", "DATABASE_URL_UNPOOLED", "DATABASE_URL"];
+import { MIGRATION_DATABASE_URL_NAMES } from "./migration-database-urls.mjs";
 
 // Neon's pooled host is the direct host with "-pooler" after the endpoint id; compare endpoints.
 function endpointHost(host) {
@@ -15,7 +12,7 @@ function endpointHost(host) {
 export function shouldMigrate(env) {
   if (env.VERCEL_ENV === "production") return true;
   if (env.VERCEL_ENV !== "preview" || !env.PRODUCTION_DB_HOST) return false;
-  const urls = DATABASE_URL_NAMES.map((name) => env[name]).filter(Boolean);
+  const urls = MIGRATION_DATABASE_URL_NAMES.map((name) => env[name]).filter(Boolean);
   if (urls.length === 0) return false;
   const productionHost = endpointHost(env.PRODUCTION_DB_HOST);
   return urls.every((url) => endpointHost(new URL(url).hostname) !== productionHost);
