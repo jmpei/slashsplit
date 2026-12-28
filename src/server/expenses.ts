@@ -1,5 +1,4 @@
-// Expense service (#6): create, list, view, edit and delete expenses inside a household.
-// Computes shares through the pure split functions in src/lib/split/ and stores plain integer cents.
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/server/db";
 import { formatCents, MAX_CENTS, type DraftEdits, type ExpenseInput } from "@/lib/schemas/expenses";
 import { splitByRatio, splitEqual, splitItemized, type Share } from "@/lib/split/split-expense";
@@ -37,29 +36,24 @@ function computeSharesForInput(memberIds: string[], input: ExpenseInput): Share[
     throw new ValidationError("The payer must be a member of this household.");
   }
 
+  if (input.splitMode !== "ITEMIZED" && input.totalCents <= 0) {
+    throw new ValidationError("Enter a positive total amount.");
+  }
+
   if (input.splitMode === "EQUAL") {
-    if (input.totalCents <= 0) {
-      throw new ValidationError("Enter a positive total amount.");
-    }
     return splitEqual({ memberIds, totalCents: input.totalCents });
   }
 
   if (input.splitMode === "RATIO") {
-    if (input.totalCents <= 0) {
-      throw new ValidationError("Enter a positive total amount.");
-    }
     if (input.weights.length === 0) {
       throw new ValidationError("Provide weights for the ratio split.");
     }
-    for (const w of input.weights) {
-      if (!memberSet.has(w.userId)) {
-        throw new ValidationError("Every weighted participant must belong to this household.");
-      }
+    if (input.weights.some((w) => !memberSet.has(w.userId))) {
+      throw new ValidationError("Every weighted participant must belong to this household.");
     }
     return splitByRatio({ weights: input.weights, totalCents: input.totalCents });
   }
 
-  // ITEMIZED
   if (input.items.length === 0) {
     throw new ValidationError("Add at least one item.");
   }
@@ -72,15 +66,7 @@ function computeSharesForInput(memberIds: string[], input: ExpenseInput): Share[
   }
   let shares: Share[];
   try {
-    shares = splitItemized({
-      memberIds,
-      items: input.items.map((item) => ({
-        priceCents: item.priceCents,
-        taxCodes: item.taxCodes,
-        participantIds: item.participantIds,
-      })),
-      taxes: input.taxes,
-    });
+    shares = splitItemized({ memberIds, items: input.items, taxes: input.taxes });
   } catch (error) {
     throw new ValidationError(error instanceof Error ? error.message : "Invalid split.");
   }
@@ -94,42 +80,20 @@ function computeSharesForInput(memberIds: string[], input: ExpenseInput): Share[
 
 const expenseInclude = {
   items: {
-    orderBy: { sortOrder: "asc" as const },
+    orderBy: { sortOrder: "asc" },
     include: { participants: true },
   },
-  taxes: { orderBy: { sortOrder: "asc" as const } },
+  taxes: { orderBy: { sortOrder: "asc" } },
   weights: true,
   shares: true,
-};
+} satisfies Prisma.ExpenseInclude;
 
-function formatExpense(
-  row: {
-    id: string;
-    householdId: string;
-    payerId: string;
-    merchant: string;
-    date: string;
-    totalCents: number;
-    splitMode: "EQUAL" | "RATIO" | "ITEMIZED";
-    status: "DRAFT" | "CONFIRMED";
-    scanError: string | null;
-    items: {
-      id: string;
-      name: string;
-      priceCents: number;
-      taxCodes: string[];
-      participants: { userId: string }[];
-    }[];
-    taxes: { code: string; amountCents: number }[];
-    weights: { userId: string; weight: number }[];
-    shares: { userId: string; amountCents: number }[];
-  },
-  memberIds: string[],
-): ExpenseRecord {
+type ExpenseRow = Prisma.ExpenseGetPayload<{ include: typeof expenseInclude }>;
+
+function formatExpense(row: ExpenseRow, memberIds: string[]): ExpenseRecord {
   const order = new Map(memberIds.map((id, idx) => [id, idx]));
-  const sortedShares = [...row.shares]
-    .sort((a, b) => (order.get(a.userId) ?? 999) - (order.get(b.userId) ?? 999))
-    .map((s) => ({ userId: s.userId, amountCents: s.amountCents }));
+  const byMemberOrder = (a: { userId: string }, b: { userId: string }) =>
+    (order.get(a.userId) ?? memberIds.length) - (order.get(b.userId) ?? memberIds.length);
   return {
     id: row.id,
     householdId: row.householdId,
@@ -145,15 +109,27 @@ function formatExpense(
       name: item.name,
       priceCents: item.priceCents,
       taxCodes: item.taxCodes,
-      participantIds: item.participants
-        .map((p) => p.userId)
-        .sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999)),
+      participantIds: item.participants.toSorted(byMemberOrder).map((p) => p.userId),
     })),
     taxes: row.taxes.map((t) => ({ code: t.code, amountCents: t.amountCents })),
     weights: row.weights.map((w) => ({ userId: w.userId, weight: w.weight })),
-    shares: sortedShares,
+    shares: row.shares
+      .toSorted(byMemberOrder)
+      .map((s) => ({ userId: s.userId, amountCents: s.amountCents })),
   };
 }
+
+const itemRows = (items: ExpenseInput["items"]) =>
+  items.map((item, idx) => ({
+    name: item.name,
+    priceCents: item.priceCents,
+    taxCodes: item.taxCodes,
+    sortOrder: idx,
+    participants: { create: item.participantIds.map((userId) => ({ userId })) },
+  }));
+
+const taxRows = (taxes: ExpenseInput["taxes"]) =>
+  taxes.map((tax, idx) => ({ code: tax.code, amountCents: tax.amountCents, sortOrder: idx }));
 
 export async function createExpense(
   householdId: string,
@@ -173,36 +149,10 @@ export async function createExpense(
         totalCents: input.totalCents,
         splitMode: input.splitMode,
         status: "CONFIRMED",
-        items: {
-          create: input.items.map((item, idx) => ({
-            name: item.name,
-            priceCents: item.priceCents,
-            taxCodes: item.taxCodes,
-            sortOrder: idx,
-            participants: {
-              create: item.participantIds.map((userId) => ({ userId })),
-            },
-          })),
-        },
-        taxes: {
-          create: input.taxes.map((tax, idx) => ({
-            code: tax.code,
-            amountCents: tax.amountCents,
-            sortOrder: idx,
-          })),
-        },
-        weights: {
-          create: input.weights.map((w) => ({
-            userId: w.userId,
-            weight: w.weight,
-          })),
-        },
-        shares: {
-          create: shares.map((s) => ({
-            userId: s.userId,
-            amountCents: s.amountCents,
-          })),
-        },
+        items: { create: itemRows(input.items) },
+        taxes: { create: taxRows(input.taxes) },
+        weights: { create: input.weights },
+        shares: { create: shares },
       },
       include: expenseInclude,
     });
@@ -214,7 +164,6 @@ export async function createExpense(
   return formatExpense(created, memberIds);
 }
 
-// Confirmed expenses by default; drafts (#9, #10) are listed only when asked for.
 export async function listExpenses(
   householdId: string,
   status: "CONFIRMED" | "DRAFT" = "CONFIRMED",
@@ -285,36 +234,10 @@ export async function updateExpense(
     return tx.expense.update({
       where: { id: expenseId },
       data: {
-        items: {
-          create: input.items.map((item, idx) => ({
-            name: item.name,
-            priceCents: item.priceCents,
-            taxCodes: item.taxCodes,
-            sortOrder: idx,
-            participants: {
-              create: item.participantIds.map((userId) => ({ userId })),
-            },
-          })),
-        },
-        taxes: {
-          create: input.taxes.map((tax, idx) => ({
-            code: tax.code,
-            amountCents: tax.amountCents,
-            sortOrder: idx,
-          })),
-        },
-        weights: {
-          create: input.weights.map((w) => ({
-            userId: w.userId,
-            weight: w.weight,
-          })),
-        },
-        shares: {
-          create: shares.map((s) => ({
-            userId: s.userId,
-            amountCents: s.amountCents,
-          })),
-        },
+        items: { create: itemRows(input.items) },
+        taxes: { create: taxRows(input.taxes) },
+        weights: { create: input.weights },
+        shares: { create: shares },
       },
       include: expenseInclude,
     });
@@ -335,7 +258,6 @@ export async function deleteExpense(householdId: string, expenseId: string): Pro
   });
   await notifyHouseholdUpdated(householdId);
 }
-
 
 // Confirms a DRAFT (#10): the edited receipt (or the stored draft) must have items and add up to
 // its total; then shares are computed, scanError is cleared and the status becomes CONFIRMED.
@@ -393,26 +315,10 @@ export async function confirmExpense(
         date: input.date,
         totalCents: input.totalCents,
         ...(edits && {
-          items: {
-            create: input.items.map((item, idx) => ({
-              name: item.name,
-              priceCents: item.priceCents,
-              taxCodes: item.taxCodes,
-              sortOrder: idx,
-              participants: { create: item.participantIds.map((userId) => ({ userId })) },
-            })),
-          },
-          taxes: {
-            create: input.taxes.map((tax, idx) => ({
-              code: tax.code,
-              amountCents: tax.amountCents,
-              sortOrder: idx,
-            })),
-          },
+          items: { create: itemRows(input.items) },
+          taxes: { create: taxRows(input.taxes) },
         }),
-        shares: {
-          create: shares.map((s) => ({ userId: s.userId, amountCents: s.amountCents })),
-        },
+        shares: { create: shares },
       },
       include: expenseInclude,
     });

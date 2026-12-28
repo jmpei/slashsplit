@@ -1,5 +1,4 @@
 "use server";
-// Server actions for recording expenses (#6) and marking settlement transfers paid (#7).
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,19 +9,21 @@ import { recordSettlement } from "@/server/balances";
 import { createExpense, ValidationError } from "@/server/expenses";
 import { isMember } from "@/server/households";
 
+const NOT_A_MEMBER = { error: "You’re not a member of this household." };
+
+async function callerIsMember(householdId: string): Promise<boolean> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/sign-in");
+  return isMember(session.user.id, householdId);
+}
+
 export async function recordExpensePayloadAction(
   householdId: string,
   payload: ExpenseInput,
 ): Promise<{ error?: string }> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in");
-  if (!(await isMember(session.user.id, householdId))) {
-    return { error: "You’re not a member of this household." };
-  }
+  if (!(await callerIsMember(householdId))) return NOT_A_MEMBER;
   const parsed = expenseBody.safeParse(payload);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
-  }
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
   try {
     await createExpense(householdId, parsed.data);
   } catch (error) {
@@ -37,11 +38,7 @@ export async function markTransferPaidAction(
   householdId: string,
   payload: RecordSettlementInput,
 ): Promise<{ error?: string }> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in");
-  if (!(await isMember(session.user.id, householdId))) {
-    return { error: "You’re not a member of this household." };
-  }
+  if (!(await callerIsMember(householdId))) return NOT_A_MEMBER;
   const parsed = recordSettlementBody.safeParse(payload);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   try {

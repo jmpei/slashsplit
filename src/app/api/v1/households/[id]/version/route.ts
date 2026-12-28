@@ -1,4 +1,3 @@
-// GET: the household's change counter (#11). Members only. Clients poll it and refresh when it moves.
 import { authorizeMember, notFound } from "@/server/api";
 import { getHouseholdVersion } from "@/server/households";
 

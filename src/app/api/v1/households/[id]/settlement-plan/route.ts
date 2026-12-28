@@ -1,4 +1,3 @@
-// GET: greedy settlement transfers (at most n-1) for a household (#7). Members only.
 import { authorizeMember } from "@/server/api";
 import { getHouseholdSettlementPlan } from "@/server/balances";
 

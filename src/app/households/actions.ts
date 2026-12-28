@@ -1,5 +1,4 @@
 "use server";
-// Server actions behind the create and join forms (#4). Same rules as the API routes.
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHouseholdBody, joinHouseholdBody } from "@/lib/schemas/households";

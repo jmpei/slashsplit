@@ -1,5 +1,3 @@
-// Shared DESIGN.md class strings for cards, inputs, buttons and member chips, plus the message shown
-// when a request never reaches the server.
 export const card =
   "flex flex-col gap-4 rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900";
 export const field =

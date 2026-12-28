@@ -1,12 +1,10 @@
-// Personal API tokens (#13): create one for scripts (plaintext shown once), see when each was last
-// used, and revoke them.
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { databaseSessionUserId } from "@/server/api";
 import { listTokens } from "@/server/tokens";
-import { card } from "../../ui";
+import { bodyText, card, h2 } from "../../ui";
 import { CreateTokenForm, RevokeTokenButton } from "./token-forms";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
@@ -18,13 +16,13 @@ async function TokensContent() {
   return (
     <>
       <section className={card}>
-        <h2 className="text-lg font-semibold tracking-tight">New token</h2>
+        <h2 className={h2}>New token</h2>
         <CreateTokenForm />
       </section>
       <section className={card}>
-        <h2 className="text-lg font-semibold tracking-tight">Your tokens</h2>
+        <h2 className={h2}>Your tokens</h2>
         {tokens.length === 0 ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">No API tokens yet.</p>
+          <p className={bodyText}>No API tokens yet.</p>
         ) : (
           <ul aria-label="Your API tokens" className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
             {tokens.map((t) => (
@@ -54,7 +52,7 @@ export default function TokensPage() {
       </Link>
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">API tokens</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className={bodyText}>
           Send a token as <code className="font-mono text-xs">Authorization: Bearer ss_…</code> to call the{" "}
           <Link href="/api/docs" className="underline underline-offset-4">
             SlashSplit API

@@ -1,4 +1,3 @@
-// GET: net balances for every member of a household (#7). Members only.
 import { authorizeMember } from "@/server/api";
 import { getHouseholdBalances } from "@/server/balances";
 

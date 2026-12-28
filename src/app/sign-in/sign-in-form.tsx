@@ -1,13 +1,11 @@
 "use client";
-// Sign-in buttons and the test-login form. Errors are announced in a live region.
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";
-import { buttonPrimary, buttonSecondary, card, errorText, field, label, NETWORK_ERROR } from "../ui";
+import { bodyText, buttonPrimary, buttonSecondary, card, errorText, field, label, NETWORK_ERROR } from "../ui";
 
 const primary = `${buttonPrimary} w-full`;
 const secondary = `${buttonSecondary} w-full`;
-
 
 export function SignInForm({ google, testLogin }: { google: boolean; testLogin: boolean }) {
   const router = useRouter();
@@ -59,11 +57,11 @@ export function SignInForm({ google, testLogin }: { google: boolean; testLogin: 
           Continue with Google
         </button>
       )}
-      {!google && !testLogin && <p className="text-sm text-zinc-600 dark:text-zinc-400">Sign-in isn’t set up yet.</p>}
+      {!google && !testLogin && <p className={bodyText}>Sign-in isn’t set up yet.</p>}
 
       {testLogin && (
         <form onSubmit={signIn} className={card}>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">Test login. Not available in production.</p>
+          <p className={bodyText}>Test login. Not available in production.</p>
           <label className={label}>
             Name
             <input className={field} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />

@@ -1,9 +1,7 @@
-// Shared pieces for /api/v1 route handlers: who is calling, the membership check, body parsing,
-// and error responses with one shape ({ error }). The tokens page and its server actions also use
-// databaseSessionUserId.
 import type { z } from "zod";
 import { auth } from "@/server/auth";
-import { isMember } from "@/server/households";
+import { ConflictError, ValidationError } from "@/server/expenses";
+import { isMember, NotFoundError } from "@/server/households";
 import { userIdForToken } from "@/server/tokens";
 
 export const unauthorized = () => Response.json({ error: "Sign in first." }, { status: 401 });
@@ -12,7 +10,15 @@ export const forbidden = () =>
   Response.json({ error: "You’re not a member of this household." }, { status: 403 });
 export const notFound = (message: string) => Response.json({ error: message }, { status: 404 });
 export const badRequest = (message: string) => Response.json({ error: message }, { status: 400 });
-export const conflict = (message: string) => Response.json({ error: message }, { status: 409 });
+const conflict = (message: string) => Response.json({ error: message }, { status: 409 });
+
+// The response for an error a service throws on purpose; anything else is rethrown as a 500.
+export function serviceErrorResponse(error: unknown): Response {
+  if (error instanceof NotFoundError) return notFound(error.message);
+  if (error instanceof ConflictError) return conflict(error.message);
+  if (error instanceof ValidationError) return badRequest(error.message);
+  throw error;
+}
 
 // The token in an `Authorization: Bearer <token>` header, or null. The scheme name is
 // case-insensitive (RFC 7235).
@@ -53,7 +59,6 @@ export async function requireSession(request: Request): Promise<{ userId: string
   return userId ? { userId } : unauthorized();
 }
 
-// Returns the caller's user id, or the 401/403 response to send instead.
 export async function authorizeMember(
   request: Request,
   householdId: string,

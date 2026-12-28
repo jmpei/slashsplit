@@ -1,5 +1,3 @@
-// GET: the caller's personal API tokens, without secrets. POST: create one; the plaintext token is
-// in this response only (#13). Both take the browser session, never a Bearer token.
 import { createTokenBody } from "@/lib/schemas/tokens";
 import { parseBody, requireSession } from "@/server/api";
 import { createToken, listTokens } from "@/server/tokens";

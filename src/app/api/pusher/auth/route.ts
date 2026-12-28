@@ -1,5 +1,3 @@
-// POST: Pusher private-channel auth (#11). Pusher's client sends a form body with socket_id and
-// channel_name; members of the household get a signature, everyone else 401/403.
 import { badRequest, currentUserId, forbidden, unauthorized } from "@/server/api";
 import { authorizeChannel, ChannelForbiddenError, RealtimeNotConfiguredError } from "@/server/realtime";
 

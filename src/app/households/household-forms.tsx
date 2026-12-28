@@ -1,9 +1,7 @@
 "use client";
-// Create-a-household and join-with-a-code forms. Errors, including a request that never reaches the
-// server, are announced in a status region.
-import { unstable_rethrow } from "next/navigation";
 import { useActionState } from "react";
-import { buttonPrimary, card, errorText, field, h2, label, NETWORK_ERROR } from "../ui";
+import { orNetworkError } from "../or-network-error";
+import { buttonPrimary, card, errorText, field, h2, label } from "../ui";
 import { createHouseholdAction, joinHouseholdAction, type FormState } from "./actions";
 
 const initial: FormState = { error: "" };
@@ -17,14 +15,7 @@ function HouseholdForm(props: {
   autoCapitalize?: string;
 }) {
   const [state, formAction, pending] = useActionState(
-    async (prev: FormState, form: FormData): Promise<FormState> => {
-      try {
-        return await props.action(prev, form);
-      } catch (error) {
-        unstable_rethrow(error); // a successful create or join redirects by throwing
-        return { error: NETWORK_ERROR };
-      }
-    },
+    (prev: FormState, form: FormData) => orNetworkError(() => props.action(prev, form)),
     initial,
   );
   return (

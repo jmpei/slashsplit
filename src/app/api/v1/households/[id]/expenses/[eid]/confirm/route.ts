@@ -1,9 +1,8 @@
 // POST: confirm a DRAFT expense (#10). Members only. An optional JSON body carries the reviewed
 // receipt (merchant, date, total, items, taxes); without one the stored draft is confirmed.
 import { draftEditsBody, type DraftEdits } from "@/lib/schemas/expenses";
-import { authorizeMember, badRequest, conflict, notFound } from "@/server/api";
-import { confirmExpense, ConflictError, ValidationError } from "@/server/expenses";
-import { NotFoundError } from "@/server/households";
+import { authorizeMember, badRequest, serviceErrorResponse } from "@/server/api";
+import { confirmExpense } from "@/server/expenses";
 
 type RouteParams = { params: Promise<{ id: string; eid: string }> };
 
@@ -30,9 +29,6 @@ export async function POST(request: Request, { params }: RouteParams) {
   try {
     return Response.json(await confirmExpense(id, eid, body.edits));
   } catch (error) {
-    if (error instanceof NotFoundError) return notFound(error.message);
-    if (error instanceof ConflictError) return conflict(error.message);
-    if (error instanceof ValidationError) return badRequest(error.message);
-    throw error;
+    return serviceErrorResponse(error);
   }
 }

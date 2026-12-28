@@ -1,4 +1,3 @@
-// GET: the caller's households. POST: create one; the caller becomes its owner (#4).
 import { createHouseholdBody } from "@/lib/schemas/households";
 import { currentUserId, parseBody, unauthorized } from "@/server/api";
 import { createHousehold, listHouseholds } from "@/server/households";

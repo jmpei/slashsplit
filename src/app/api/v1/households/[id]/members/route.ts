@@ -1,4 +1,3 @@
-// GET: members of a household in join order (#4). Members only.
 import { authorizeMember } from "@/server/api";
 import { listMembers } from "@/server/households";
 
