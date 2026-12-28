@@ -1,7 +1,7 @@
 // GET: confirmed expenses in a household, or drafts with ?status=DRAFT (#10). POST: record a new expense (#6). Members only.
 import { expenseBody, expenseStatusQuery } from "@/lib/schemas/expenses";
-import { authorizeMember, badRequest, parseBody } from "@/server/api";
-import { createExpense, listExpenses, ValidationError } from "@/server/expenses";
+import { authorizeMember, badRequest, parseBody, serviceErrorResponse } from "@/server/api";
+import { createExpense, listExpenses } from "@/server/expenses";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -23,7 +23,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     return Response.json(await createExpense(id, body.data), { status: 201 });
   } catch (error) {
-    if (error instanceof ValidationError) return badRequest(error.message);
-    throw error;
+    return serviceErrorResponse(error);
   }
 }

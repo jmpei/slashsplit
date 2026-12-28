@@ -8,12 +8,17 @@ import { createTokenBody } from "@/lib/schemas/tokens";
 import { scanReceiptJsonBody } from "@/lib/schemas/receipts";
 
 function jsonSchema(schema: z.ZodType) {
-  const { $schema: _unused, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>;
-  void _unused;
-  return rest;
+  const json = z.toJSONSchema(schema);
+  delete json.$schema;
+  return json;
 }
 
-const errorSchema = z.object({ error: z.string() });
+function jsonResponse(description: string, schema: z.ZodType) {
+  return { description, content: { "application/json": { schema: jsonSchema(schema) } } };
+}
+
+const errorResponse = (description: string) => jsonResponse(description, z.object({ error: z.string() }));
+
 const householdSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -103,24 +108,16 @@ const eidParam = {
 
 // Token management (#13) takes the browser session only.
 const sessionOnly = { security: [{ cookieAuth: [] }] };
-const sessionUnauthorized = {
-  description: "No live session: not signed in, or the session was signed out, revoked or has expired.",
-  content: { "application/json": { schema: jsonSchema(errorSchema) } },
-};
-const bearerForbidden = {
-  description: "Sent with a Bearer token: API tokens cannot manage tokens.",
-  content: { "application/json": { schema: jsonSchema(errorSchema) } },
-};
+const sessionUnauthorized = errorResponse(
+  "No live session: not signed in, or the session was signed out, revoked or has expired.",
+);
+const bearerForbidden = errorResponse(
+  "Sent with a Bearer token: API tokens cannot manage tokens.",
+);
 
 const authErrors = {
-  "401": {
-    description: "Not signed in.",
-    content: { "application/json": { schema: jsonSchema(errorSchema) } },
-  },
-  "403": {
-    description: "Caller is not a member of this household.",
-    content: { "application/json": { schema: jsonSchema(errorSchema) } },
-  },
+  "401": errorResponse("Not signed in."),
+  "403": errorResponse("Caller is not a member of this household."),
 };
 
 export function buildOpenApiSpec() {
@@ -154,12 +151,7 @@ export function buildOpenApiSpec() {
         get: {
           summary: "List the households the caller belongs to",
           responses: {
-            "200": {
-              description: "Household list.",
-              content: {
-                "application/json": { schema: jsonSchema(z.array(householdSummarySchema)) },
-              },
-            },
+            "200": jsonResponse("Household list.", z.array(householdSummarySchema)),
             "401": authErrors["401"],
           },
         },
@@ -176,14 +168,8 @@ export function buildOpenApiSpec() {
           },
           "x-codeSamples": bearerCurl("POST", "/api/v1/households", { name: "Maple House" }),
           responses: {
-            "201": {
-              description: "Created household with its 8-character invite code.",
-              content: { "application/json": { schema: jsonSchema(createdHouseholdSchema) } },
-            },
-            "400": {
-              description: "Invalid household name.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "201": jsonResponse("Created household with its 8-character invite code.", createdHouseholdSchema),
+            "400": errorResponse("Invalid household name."),
             "401": authErrors["401"],
           },
         },
@@ -193,10 +179,7 @@ export function buildOpenApiSpec() {
           summary: "List the caller's personal API tokens (never the token itself)",
           ...sessionOnly,
           responses: {
-            "200": {
-              description: "Tokens, newest first.",
-              content: { "application/json": { schema: jsonSchema(z.array(tokenSummarySchema)) } },
-            },
+            "200": jsonResponse("Tokens, newest first.", z.array(tokenSummarySchema)),
             "401": sessionUnauthorized,
             "403": bearerForbidden,
           },
@@ -214,14 +197,8 @@ export function buildOpenApiSpec() {
             },
           },
           responses: {
-            "201": {
-              description: "Created token, with its plaintext value shown only here.",
-              content: { "application/json": { schema: jsonSchema(createdTokenSchema) } },
-            },
-            "400": {
-              description: "Invalid token name.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "201": jsonResponse("Created token, with its plaintext value shown only here.", createdTokenSchema),
+            "400": errorResponse("Invalid token name."),
             "401": sessionUnauthorized,
             "403": bearerForbidden,
           },
@@ -236,10 +213,7 @@ export function buildOpenApiSpec() {
             "204": { description: "Token revoked." },
             "401": sessionUnauthorized,
             "403": bearerForbidden,
-            "404": {
-              description: "The caller has no token with this id.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "404": errorResponse("The caller has no token with this id."),
           },
         },
       },
@@ -251,15 +225,9 @@ export function buildOpenApiSpec() {
             content: { "application/json": { schema: jsonSchema(joinHouseholdBody) } },
           },
           responses: {
-            "200": {
-              description: "Joined household.",
-              content: { "application/json": { schema: jsonSchema(householdSummarySchema) } },
-            },
+            "200": jsonResponse("Joined household.", householdSummarySchema),
             "401": authErrors["401"],
-            "404": {
-              description: "No household has that invite code.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "404": errorResponse("No household has that invite code."),
           },
         },
       },
@@ -268,10 +236,7 @@ export function buildOpenApiSpec() {
           summary: "List members of a household in join order",
           parameters: [idParam],
           responses: {
-            "200": {
-              description: "Members in join order.",
-              content: { "application/json": { schema: jsonSchema(z.array(memberSchema)) } },
-            },
+            "200": jsonResponse("Members in join order.", z.array(memberSchema)),
             ...authErrors,
           },
         },
@@ -290,14 +255,8 @@ export function buildOpenApiSpec() {
             },
           ],
           responses: {
-            "200": {
-              description: "Expenses with items, taxes and computed shares.",
-              content: { "application/json": { schema: jsonSchema(z.array(expenseRecordSchema)) } },
-            },
-            "400": {
-              description: "Unknown status value.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "200": jsonResponse("Expenses with items, taxes and computed shares.", z.array(expenseRecordSchema)),
+            "400": errorResponse("Unknown status value."),
             ...authErrors,
           },
         },
@@ -309,14 +268,8 @@ export function buildOpenApiSpec() {
             content: { "application/json": { schema: jsonSchema(expenseBody) } },
           },
           responses: {
-            "201": {
-              description: "Created expense with computed member shares.",
-              content: { "application/json": { schema: jsonSchema(expenseRecordSchema) } },
-            },
-            "400": {
-              description: "Validation failed.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "201": jsonResponse("Created expense with computed member shares.", expenseRecordSchema),
+            "400": errorResponse("Validation failed."),
             ...authErrors,
           },
         },
@@ -326,14 +279,8 @@ export function buildOpenApiSpec() {
           summary: "Get one expense in a household",
           parameters: [idParam, eidParam],
           responses: {
-            "200": {
-              description: "Expense details.",
-              content: { "application/json": { schema: jsonSchema(expenseRecordSchema) } },
-            },
-            "404": {
-              description: "Expense not found.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "200": jsonResponse("Expense details.", expenseRecordSchema),
+            "404": errorResponse("Expense not found."),
             ...authErrors,
           },
         },
@@ -347,22 +294,10 @@ export function buildOpenApiSpec() {
             content: { "application/json": { schema: jsonSchema(expenseBody) } },
           },
           responses: {
-            "200": {
-              description: "Updated expense.",
-              content: { "application/json": { schema: jsonSchema(expenseRecordSchema) } },
-            },
-            "400": {
-              description: "Validation failed.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
-            "409": {
-              description: "The expense is a draft; edit it through its confirm request.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
-            "404": {
-              description: "Expense not found.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "200": jsonResponse("Updated expense.", expenseRecordSchema),
+            "400": errorResponse("Validation failed."),
+            "409": errorResponse("The expense is a draft; edit it through its confirm request."),
+            "404": errorResponse("Expense not found."),
             ...authErrors,
           },
         },
@@ -371,10 +306,7 @@ export function buildOpenApiSpec() {
           parameters: [idParam, eidParam],
           responses: {
             "204": { description: "Expense deleted." },
-            "404": {
-              description: "Expense not found.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "404": errorResponse("Expense not found."),
             ...authErrors,
           },
         },
@@ -390,22 +322,10 @@ export function buildOpenApiSpec() {
             content: { "application/json": { schema: jsonSchema(draftEditsBody) } },
           },
           responses: {
-            "200": {
-              description: "Confirmed expense with its shares.",
-              content: { "application/json": { schema: jsonSchema(expenseRecordSchema) } },
-            },
-            "400": {
-              description: "No items, or items plus taxes do not equal the total; the expense stays DRAFT.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
-            "404": {
-              description: "Expense not found in this household.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
-            "409": {
-              description: "The expense is already confirmed.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "200": jsonResponse("Confirmed expense with its shares.", expenseRecordSchema),
+            "400": errorResponse("No items, or items plus taxes do not equal the total; the expense stays DRAFT."),
+            "404": errorResponse("Expense not found in this household."),
+            "409": errorResponse("The expense is already confirmed."),
             ...authErrors,
           },
         },
@@ -430,27 +350,17 @@ export function buildOpenApiSpec() {
             },
           },
           responses: {
-            "201": {
-              description: "Created DRAFT expense (empty with scanError if the scan could not be read).",
-              content: { "application/json": { schema: jsonSchema(expenseRecordSchema) } },
-            },
-            "400": {
-              description: "Missing file, bytes that are not a jpg/png/heic/webp image, or an image larger than 10 MB.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
-            "413": {
-              description: "Request body too large: refused before it is read (Content-Length) or as soon as it passes the limit.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "201": jsonResponse("Created DRAFT expense (empty with scanError if the scan could not be read).", expenseRecordSchema),
+            "400": errorResponse("Missing file, bytes that are not a jpg/png/heic/webp image, or an image larger than 10 MB."),
+            "413": errorResponse("Request body too large: refused before it is read (Content-Length) or as soon as it passes the limit."),
             "429": {
-              description: "The caller has used today's receipt scans (RECEIPT_SCAN_DAILY_LIMIT, default 20 per UTC day), or scanning is turned off (limit 0, no `Retry-After`). A rejected upload does not count.",
+              ...errorResponse("The caller has used today's receipt scans (RECEIPT_SCAN_DAILY_LIMIT, default 20 per UTC day), or scanning is turned off (limit 0, no `Retry-After`). A rejected upload does not count."),
               headers: {
                 "Retry-After": {
                   description: "Seconds until the next UTC day, when the caller's count starts again.",
                   schema: { type: "integer" },
                 },
               },
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
             },
             ...authErrors,
           },
@@ -461,10 +371,7 @@ export function buildOpenApiSpec() {
           summary: "Get net balances (in cents) for each household member",
           parameters: [idParam],
           responses: {
-            "200": {
-              description: "Net balances in member join order.",
-              content: { "application/json": { schema: jsonSchema(z.array(balanceSchema)) } },
-            },
+            "200": jsonResponse("Net balances in member join order.", z.array(balanceSchema)),
             ...authErrors,
           },
         },
@@ -476,14 +383,8 @@ export function buildOpenApiSpec() {
             "Increases with every expense create, edit, delete or confirm, every recorded settlement, and every new member. Clients without Pusher poll it every 2 seconds and refresh when it changes.",
           parameters: [idParam],
           responses: {
-            "200": {
-              description: "Current change counter.",
-              content: { "application/json": { schema: jsonSchema(householdVersionSchema) } },
-            },
-            "404": {
-              description: "Household not found (deleted after the membership check).",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "200": jsonResponse("Current change counter.", householdVersionSchema),
+            "404": errorResponse("Household not found (deleted after the membership check)."),
             ...authErrors,
           },
         },
@@ -493,10 +394,7 @@ export function buildOpenApiSpec() {
           summary: "Get the greedy settlement plan (at most n-1 transfers)",
           parameters: [idParam],
           responses: {
-            "200": {
-              description: "Recommended transfers to settle all balances.",
-              content: { "application/json": { schema: jsonSchema(z.array(transferSchema)) } },
-            },
+            "200": jsonResponse("Recommended transfers to settle all balances.", z.array(transferSchema)),
             ...authErrors,
           },
         },
@@ -510,14 +408,8 @@ export function buildOpenApiSpec() {
             content: { "application/json": { schema: jsonSchema(recordSettlementBody) } },
           },
           responses: {
-            "201": {
-              description: "Recorded settlement transfer.",
-              content: { "application/json": { schema: jsonSchema(settlementRecordSchema) } },
-            },
-            "400": {
-              description: "Invalid settlement transfer.",
-              content: { "application/json": { schema: jsonSchema(errorSchema) } },
-            },
+            "201": jsonResponse("Recorded settlement transfer.", settlementRecordSchema),
+            "400": errorResponse("Invalid settlement transfer."),
             ...authErrors,
           },
         },

@@ -23,30 +23,14 @@ export async function getHouseholdBalances(householdId: string): Promise<Balance
       where: { householdId, status: "CONFIRMED" },
       include: { shares: true },
     }),
-    prisma.settlement.findMany({
-      where: { householdId },
-      orderBy: { paidAt: "asc" },
-    }),
+    prisma.settlement.findMany({ where: { householdId } }),
   ]);
 
-  return computeBalances({
-    memberIds: members.map((m) => m.userId),
-    expenses: expenses.map((e) => ({
-      payerId: e.payerId,
-      totalCents: e.totalCents,
-      shares: e.shares.map((s) => ({ userId: s.userId, amountCents: s.amountCents })),
-    })),
-    settlements: settlements.map((s) => ({
-      fromUserId: s.fromUserId,
-      toUserId: s.toUserId,
-      amountCents: s.amountCents,
-    })),
-  });
+  return computeBalances({ memberIds: members.map((m) => m.userId), expenses, settlements });
 }
 
 export async function getHouseholdSettlementPlan(householdId: string): Promise<Transfer[]> {
-  const balances = await getHouseholdBalances(householdId);
-  return planSettlement(balances);
+  return planSettlement(await getHouseholdBalances(householdId));
 }
 
 export async function recordSettlement(
