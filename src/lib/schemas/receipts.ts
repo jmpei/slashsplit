@@ -5,8 +5,11 @@ export const RECEIPT_MIME_TYPES = ["image/jpeg", "image/png", "image/heic", "ima
 export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 // Largest request body read: the image as base64 plus the JSON envelope, or as multipart plus its
 // boundaries and headers.
-export const MAX_JSON_BODY_BYTES = Math.ceil(MAX_RECEIPT_BYTES / 3) * 4 + 1024;
-export const MAX_MULTIPART_BODY_BYTES = MAX_RECEIPT_BYTES + 64 * 1024;
+const MAX_RECEIPT_BASE64_BYTES = Math.ceil(MAX_RECEIPT_BYTES / 3) * 4;
+const JSON_ENVELOPE_BYTES = 1024;
+const MULTIPART_ENVELOPE_BYTES = 64 * 1024;
+export const MAX_JSON_BODY_BYTES = MAX_RECEIPT_BASE64_BYTES + JSON_ENVELOPE_BYTES;
+export const MAX_MULTIPART_BODY_BYTES = MAX_RECEIPT_BYTES + MULTIPART_ENVELOPE_BYTES;
 
 type ReceiptMimeType = (typeof RECEIPT_MIME_TYPES)[number];
 

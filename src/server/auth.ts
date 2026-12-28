@@ -8,6 +8,7 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { isNonProduction } from "@/lib/is-non-production";
 import { prisma } from "@/server/db";
 
 export type AuthOptions = {
@@ -18,13 +19,11 @@ export type AuthOptions = {
   google?: { clientId: string; clientSecret: string };
 };
 
-// Vercel builds previews with NODE_ENV=production, so VERCEL_ENV decides whenever it is set.
 export function testLoginEnabled(
   nodeEnv: string | undefined = process.env.NODE_ENV,
   vercelEnv: string | undefined = process.env.VERCEL_ENV,
 ): boolean {
-  if (vercelEnv) return vercelEnv === "preview" || vercelEnv === "development";
-  return nodeEnv !== "production";
+  return isNonProduction(nodeEnv, vercelEnv);
 }
 
 // Previews have no BETTER_AUTH_URL; each serves itself at https://$VERCEL_URL.

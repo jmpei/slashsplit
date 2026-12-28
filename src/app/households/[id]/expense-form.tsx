@@ -23,7 +23,7 @@ import { toggle } from "./toggle";
 type DraftItem = {
   name: string;
   priceDollars: string;
-  taxRows: number[]; // indexes into the tax rows, so renaming a tax code keeps the ticks
+  taxRowIndexes: number[]; // indexes into the tax rows, so renaming a tax code keeps the ticks
   participantIds: string[];
 };
 
@@ -40,7 +40,7 @@ export function ExpenseForm(props: {
   const emptyItem: DraftItem = {
     name: "",
     priceDollars: "",
-    taxRows: [],
+    taxRowIndexes: [],
     participantIds: props.members.map((m) => m.userId),
   };
   const [payerId, setPayerId] = useState(props.currentUserId);
@@ -109,7 +109,7 @@ export function ExpenseForm(props: {
         setError(`Enter a valid price for Item ${i + 1}.`);
         return;
       }
-      const taxCodes = item.taxRows.map((r) => taxes[r].code.trim()).filter(Boolean);
+      const taxCodes = item.taxRowIndexes.map((r) => taxes[r].code.trim()).filter(Boolean);
       parsedItems.push({
         name: item.name,
         priceCents,
@@ -125,7 +125,7 @@ export function ExpenseForm(props: {
         setError(`Enter a valid amount for tax ${i + 1}.`);
         return;
       }
-      if (amountCents > 0 && !items.some((item) => item.taxRows.includes(i))) {
+      if (amountCents > 0 && !items.some((item) => item.taxRowIndexes.includes(i))) {
         setError(`Tick the items that carry ${tax.code.trim() || `tax ${i + 1}`}.`);
         return;
       }
@@ -272,7 +272,7 @@ export function ExpenseForm(props: {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">Taxes</span>
                     {taxes.map((tax, taxRow) => {
-                      const checked = item.taxRows.includes(taxRow);
+                      const checked = item.taxRowIndexes.includes(taxRow);
                       return (
                         <label
                           key={taxRow}
@@ -281,7 +281,7 @@ export function ExpenseForm(props: {
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={() => updateItem(idx, { taxRows: toggle(item.taxRows, taxRow) })}
+                            onChange={() => updateItem(idx, { taxRowIndexes: toggle(item.taxRowIndexes, taxRow) })}
                           />
                           <span className="font-mono">{tax.code.trim() || `Tax ${taxRow + 1}`}</span>
                         </label>

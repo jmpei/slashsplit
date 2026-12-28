@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { isNonProduction } from "@/lib/is-non-production";
 import { boundedCents, DISCOUNT_TOO_LARGE, isCalendarDay, MAX_CENTS } from "@/lib/schemas/expenses";
 
 // Item prices may be negative (discount lines, PLAN §5.5); taxes and the total may not. Every amount
@@ -115,8 +116,5 @@ export function selectExtractor(env: {
   NODE_ENV?: string;
 }): ReceiptExtractor {
   const fixture = env.RECEIPT_EXTRACTOR?.match(/^fixture:(.+)$/)?.[1];
-  const nonProduction = env.VERCEL_ENV
-    ? env.VERCEL_ENV === "preview" || env.VERCEL_ENV === "development"
-    : env.NODE_ENV !== "production";
-  return fixture && nonProduction ? fixtureExtractor(fixture) : geminiExtractor;
+  return fixture && isNonProduction(env.NODE_ENV, env.VERCEL_ENV) ? fixtureExtractor(fixture) : geminiExtractor;
 }
