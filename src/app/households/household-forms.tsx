@@ -1,6 +1,4 @@
 "use client";
-// Create-a-household and join-with-a-code forms. Errors, including a request that never reaches the
-// server, are announced in a status region.
 import { useActionState } from "react";
 import { orNetworkError } from "../or-network-error";
 import { buttonPrimary, card, errorText, field, h2, label } from "../ui";

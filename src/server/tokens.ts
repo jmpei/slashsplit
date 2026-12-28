@@ -31,7 +31,6 @@ export async function revokeToken(userId: string, tokenId: string): Promise<bool
   return count > 0;
 }
 
-// The user a plaintext token belongs to, or null. Records when the token was last used.
 export async function userIdForToken(token: string): Promise<string | null> {
   try {
     const row = await prisma.apiToken.update({

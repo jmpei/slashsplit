@@ -1,5 +1,4 @@
 "use server";
-// Server actions for recording expenses (#6) and marking settlement transfers paid (#7).
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";

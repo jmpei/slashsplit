@@ -1,5 +1,4 @@
 "use server";
-// Server actions behind the API tokens page (#13). Same rules as the /api/v1/tokens routes.
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";

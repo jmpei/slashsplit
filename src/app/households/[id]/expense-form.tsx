@@ -1,6 +1,4 @@
 "use client";
-// Expense entry form (#6): itemized by default (every member ticked on every item; untick to slash),
-// or click "Split equally" to divide the whole bill evenly. Each item ticks the taxes it carries.
 import { useState, useTransition } from "react";
 import { formatCents, localCalendarDay, parseDollarsToCents, type ExpenseInput } from "@/lib/schemas/expenses";
 import type { Member } from "@/server/households";

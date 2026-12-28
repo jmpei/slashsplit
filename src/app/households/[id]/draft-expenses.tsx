@@ -1,8 +1,4 @@
 "use client";
-// Receipt drafts (#10): scan a receipt into a DRAFT (#9 endpoint), then review it here. The editor
-// adds, edits and deletes items and taxes, compares items + taxes with the receipt total live, and
-// only enables "Confirm expense" when they match. Confirming calls the confirm endpoint; "Discard
-// draft" deletes the draft through the DELETE expense endpoint after an inline confirmation.
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { compressionSteps, needsCompression } from "@/lib/receipt/compress";

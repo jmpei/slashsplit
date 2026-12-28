@@ -1,5 +1,3 @@
-// Request bodies for the household API (#4). Shared by route handlers, server actions and, later,
-// the OpenAPI document.
 import { z } from "zod";
 
 export const createHouseholdBody = z.object({

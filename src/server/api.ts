@@ -1,6 +1,3 @@
-// Shared pieces for /api/v1 route handlers: who is calling, the membership check, body parsing,
-// and error responses with one shape ({ error }). The tokens page and its server actions also use
-// databaseSessionUserId.
 import type { z } from "zod";
 import { auth } from "@/server/auth";
 import { ConflictError, ValidationError } from "@/server/expenses";
@@ -62,7 +59,6 @@ export async function requireSession(request: Request): Promise<{ userId: string
   return userId ? { userId } : unauthorized();
 }
 
-// Returns the caller's user id, or the 401/403 response to send instead.
 export async function authorizeMember(
   request: Request,
   householdId: string,

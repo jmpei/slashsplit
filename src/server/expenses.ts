@@ -1,5 +1,3 @@
-// Expense service (#6): create, list, view, edit and delete expenses inside a household.
-// Computes shares through the pure split functions in src/lib/split/ and stores plain integer cents.
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/server/db";
 import { formatCents, MAX_CENTS, type DraftEdits, type ExpenseInput } from "@/lib/schemas/expenses";
@@ -166,7 +164,6 @@ export async function createExpense(
   return formatExpense(created, memberIds);
 }
 
-// Confirmed expenses by default; drafts (#9, #10) are listed only when asked for.
 export async function listExpenses(
   householdId: string,
   status: "CONFIRMED" | "DRAFT" = "CONFIRMED",

@@ -1,4 +1,3 @@
-// POST: record a settlement transfer between two household members (#7). Members only.
 import { recordSettlementBody } from "@/lib/schemas/settlements";
 import { authorizeMember, parseBody, serviceErrorResponse } from "@/server/api";
 import { recordSettlement } from "@/server/balances";

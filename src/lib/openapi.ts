@@ -1,5 +1,3 @@
-// OpenAPI 3.1 specification builder (#8): converts our zod request and response schemas via Zod 4's
-// built-in z.toJSONSchema() so route validation and API documentation never drift.
 import { z } from "zod";
 import { draftEditsBody, expenseBody, MAX_CENTS } from "@/lib/schemas/expenses";
 import { createHouseholdBody, joinHouseholdBody } from "@/lib/schemas/households";
@@ -106,7 +104,6 @@ const eidParam = {
   description: "Expense id.",
 };
 
-// Token management (#13) takes the browser session only.
 const sessionOnly = { security: [{ cookieAuth: [] }] };
 const sessionUnauthorized = errorResponse(
   "No live session: not signed in, or the session was signed out, revoked or has expired.",

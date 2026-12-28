@@ -1,4 +1,3 @@
-// Sign-in page (#3). Google when its credentials are set; the test login only outside production.
 import { googleSignInEnabled, testLoginEnabled } from "@/server/auth";
 import { SignInForm } from "./sign-in-form";
 

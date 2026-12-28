@@ -1,6 +1,3 @@
-// One household (#4, #6, #7, #10, #11): invite code, members in join order, net balances, greedy
-// settlement plan, receipt scanning and draft review, expense entry form, and confirmed
-// expenses, refreshed live when another member changes them. Non-members get a 404 page.
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";

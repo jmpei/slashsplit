@@ -1,4 +1,3 @@
-// Landing page: what the app does and the way in.
 import Link from "next/link";
 import { buttonPrimary } from "./ui";
 

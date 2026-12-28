@@ -1,5 +1,3 @@
-// Request bodies and helpers for recording and editing expenses (#6). Shared by route handlers,
-// server actions, and OpenAPI generation (#8). All amounts are integer cents.
 import { z } from "zod";
 
 // A repeated id would charge that person twice (participants) or break a unique key (weights).

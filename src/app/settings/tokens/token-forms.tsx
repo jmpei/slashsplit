@@ -1,6 +1,4 @@
 "use client";
-// Create-a-token form that shows the new plaintext token once, and a revoke button that asks for
-// confirmation first (#13). Escape cancels the confirmation; failures are announced in status regions.
 import { unstable_rethrow } from "next/navigation";
 import { useActionState, useState } from "react";
 import { orNetworkError } from "../../or-network-error";

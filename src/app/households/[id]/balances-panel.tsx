@@ -1,6 +1,4 @@
 "use client";
-// Balances and greedy settlement plan (#7): shows each member's net balance and lets roommates mark
-// any recommended transfer as paid with one click. A failed mark is announced in a status region.
 import { useState, useTransition } from "react";
 import { formatCents } from "@/lib/schemas/expenses";
 import { formatSignedCents } from "@/lib/schemas/settlements";

@@ -1,5 +1,4 @@
 "use client";
-// Sign-in buttons and the test-login form. Errors are announced in a live region.
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth-client";

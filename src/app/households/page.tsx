@@ -1,4 +1,3 @@
-// Households home (#4): the households I belong to, and forms to create or join one.
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";

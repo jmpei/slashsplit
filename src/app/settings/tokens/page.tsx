@@ -1,5 +1,3 @@
-// Personal API tokens (#13): create one for scripts (plaintext shown once), see when each was last
-// used, and revoke them.
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";

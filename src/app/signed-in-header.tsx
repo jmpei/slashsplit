@@ -1,4 +1,3 @@
-// Shared header for every signed-in page (#3): a link home, API tokens, and Sign out.
 import Link from "next/link";
 import { SignOutButton } from "./sign-out-button";
 import { buttonSecondary } from "./ui";

@@ -1,4 +1,3 @@
-// Receipt-scan quota service: records one scan for a user on the current UTC day, atomically.
 import { prisma } from "@/server/db";
 import { utcDay } from "@/lib/receipt/quota";
 

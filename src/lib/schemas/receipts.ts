@@ -1,4 +1,3 @@
-// Receipt upload rules (#9), shared by the scan route and OpenAPI generation (#8).
 import { z } from "zod";
 
 export const RECEIPT_MIME_TYPES = ["image/jpeg", "image/png", "image/heic", "image/webp"] as const;

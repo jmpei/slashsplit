@@ -1,5 +1,3 @@
-// Request body for creating a personal API token (#13). Shared by the route, the settings page
-// action and the OpenAPI document.
 import { z } from "zod";
 
 export const createTokenBody = z.object({

@@ -1,4 +1,3 @@
-// GET: confirmed expenses in a household, or drafts with ?status=DRAFT (#10). POST: record a new expense (#6). Members only.
 import { expenseBody, expenseStatusQuery } from "@/lib/schemas/expenses";
 import { authorizeMember, badRequest, parseBody, serviceErrorResponse } from "@/server/api";
 import { createExpense, listExpenses } from "@/server/expenses";

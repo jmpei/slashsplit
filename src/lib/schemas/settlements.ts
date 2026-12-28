@@ -1,4 +1,3 @@
-// Request body for recording a settlement transfer (#7) and signed-currency formatting.
 import { z } from "zod";
 import { boundedCents, formatCents } from "@/lib/schemas/expenses";
 
